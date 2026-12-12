@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ChatConfig, chatArgs, prepareChat, samePath } from "../src/chat";
+import {
+  type ChatConfig,
+  chatArgs,
+  clearChatContexts,
+  prepareChat,
+  samePath,
+} from "../src/chat";
 
 const base: ChatConfig = {
   dir: "/home/me/Chats",
@@ -67,6 +73,35 @@ test("prepareChat makes the folder, keeps an edited prompt and writes the memory
     await writeFile(join(state, "chat-prompt.md"), "mine");
     await prepareChat(cfg, state);
     expect(await readFile(join(state, "chat-prompt.md"), "utf8")).toBe("mine");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareChat writes what the phone handed over to a file omp appends to the prompt, and nothing for an empty context", async () => {
+  const root = await mkdtemp(join(tmpdir(), "omp-remote-chat-"));
+  try {
+    const cfg = { ...base, dir: join(root, "Chats") };
+    const state = join(root, "state");
+    const launch = await prepareChat(cfg, state, {
+      context: {
+        memories: ["likes tea"],
+        history: [{ role: "user", text: "hi" }],
+      },
+      name: "../sp:awn-1",
+    });
+    const at = launch.extraArgs.indexOf("--append-system-prompt");
+    const file = launch.extraArgs[at + 1] ?? "";
+    expect(file).toBe(join(state, "chat-context", "spawn1.md"));
+    const text = await readFile(file, "utf8");
+    expect(text).toContain("- likes tea");
+    expect(text).toContain("User: hi");
+
+    const bare = await prepareChat(cfg, state, { context: {}, name: "s2" });
+    expect(bare.extraArgs).not.toContain("--append-system-prompt");
+
+    await clearChatContexts(state);
+    expect(await readFile(file, "utf8").catch(() => "gone")).toBe("gone");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

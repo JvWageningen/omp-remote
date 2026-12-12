@@ -5,6 +5,7 @@ import {
   type AgentTranscriptFrame,
   type AttentionFrame,
   type CancelJobFrame,
+  type ChatContext,
   type ClientMessage,
   type CloseSessionFrame,
   DEV_CLIENT_PROTOCOL,
@@ -159,8 +160,9 @@ const LIST_HOLD_MS = 5_000;
 /** What this agent supports beyond the original protocol (`replayStart`):
  *  `agentChat` is a phone's message to one subagent of a Collab session. */
 const FEATURES = ["spawnStart", "agents", "todos", "agentChat"];
-/** Listed after {@link FEATURES} by an agent set up for chats (`cfg.chat`). */
-const CHAT_FEATURE = "chat";
+/** Listed after {@link FEATURES} by an agent set up for chats (`cfg.chat`):
+ *  it starts chats, and takes a phone's context with one. */
+const CHAT_FEATURES = ["chat", "chatContext"];
 
 /** The loopback dev client: a WebSocket on 127.0.0.1 for local tools and the
  *  localhost web build, carrying the same unsealed feed and controls. */
@@ -216,7 +218,10 @@ export interface AgentConfig {
   chat?: {
     dir: string;
     model?: string;
-    prepare: () => Promise<{ cwd: string; extraArgs: string[] }>;
+    prepare: (handed?: {
+      context: ChatContext;
+      name: string;
+    }) => Promise<{ cwd: string; extraArgs: string[] }>;
   };
   /** Whether this host can run a session with no window (the `background`
    *  spawn target, `backgroundAvailable` in spawn.ts); not offered by default. */
@@ -1033,7 +1038,7 @@ export class AgentService {
         t: "replayStart",
         ...this.#cfg.build,
         controlAcks: true,
-        features: this.#cfg.chat ? [...FEATURES, CHAT_FEATURE] : FEATURES,
+        features: this.#cfg.chat ? [...FEATURES, ...CHAT_FEATURES] : FEATURES,
         spawnTargets: {
           default: this.#spawnIn,
           available: [
@@ -1328,10 +1333,14 @@ export class AgentService {
       const chatCfg = this.#cfg.chat;
       const chat =
         chatCfg !== undefined &&
-        (frame.chat === true || samePath(frame.cwd, chatCfg.dir))
-          ? await chatCfg.prepare()
+        (frame.chat !== undefined || samePath(frame.cwd, chatCfg.dir))
+          ? await chatCfg.prepare(
+              typeof frame.chat === "object"
+                ? { context: frame.chat, name: frame.spawnId }
+                : undefined,
+            )
           : undefined;
-      if (frame.chat === true && chat === undefined)
+      if (frame.chat !== undefined && chat === undefined)
         throw new SpawnFailure(
           "spawn-failed",
           "spawn: this host is not set up for chats",

@@ -4660,6 +4660,7 @@ test("a wait the app says it had on screen is told as seen to every device, but 
 
 test("a chat spawn runs in the chat folder, in the background, on the chat model with the chat's arguments", async () => {
   const seen: SpawnOptions[] = [];
+  const handedOver: unknown[] = [];
   let launched = Promise.withResolvers<void>();
   svc = new AgentService({
     token: "tok",
@@ -4668,10 +4669,10 @@ test("a chat spawn runs in the chat folder, in the background, on the chat model
     chat: {
       dir: "/home/me/Chats",
       model: "local/qwen",
-      prepare: async () => ({
-        cwd: "/home/me/Chats",
-        extraArgs: ["--no-lsp"],
-      }),
+      prepare: async (handed) => {
+        handedOver.push(handed);
+        return { cwd: "/home/me/Chats", extraArgs: ["--no-lsp"] };
+      },
     },
     spawn: (opts) => {
       seen.push(opts);
@@ -4694,7 +4695,7 @@ test("a chat spawn runs in the chat folder, in the background, on the chat model
   svc.deliverDownlink({
     ...frame,
     cwd: "",
-    chat: true,
+    chat: { memories: ["likes tea"] },
     model: "local/other",
     spawnId: "c2",
   });
@@ -4705,6 +4706,12 @@ test("a chat spawn runs in the chat folder, in the background, on the chat model
   await launched.promise;
   // Any other folder is an ordinary session.
   svc.deliverDownlink({ ...frame, cwd: "/x/proj", spawnId: "c4" });
+  // Only a context the phone sent is handed on, under the spawn's id.
+  expect(handedOver).toEqual([
+    undefined,
+    { context: { memories: ["likes tea"] }, name: "c2" },
+    undefined,
+  ]);
 
   expect(
     seen.map(({ cwd, model, openIn, extraArgs }) => ({
@@ -4761,7 +4768,9 @@ test("an agent set up for chats and background sessions says so in replayStart; 
       available: ["terminal", "background"],
     },
   });
-  expect(start && "features" in start ? start.features : []).toContain("chat");
+  const features = start && "features" in start ? start.features : [];
+  expect(features).toContain("chat");
+  expect(features).toContain("chatContext");
   await svc.stop();
 
   const errors: string[] = [];

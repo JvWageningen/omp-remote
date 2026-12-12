@@ -30,6 +30,7 @@ import {
   mediaTransfer,
   replyRowId,
   replyWriteText,
+  retainedFacts,
   toolPreview,
   toolReplies,
   withAttachedFiles,
@@ -1433,6 +1434,8 @@ export default function ompRemoteBridge(
       });
     repliesShown.set(callId, replies.length);
   };
+  /** The facts of each running `retain` call, by call id. */
+  const retains = new Map<string, string[]>();
   pi.on(
     "tool_execution_start",
     guard((event: ToolExecutionStartEvent) => {
@@ -1452,6 +1455,12 @@ export default function ompRemoteBridge(
             text: reply,
           });
         return;
+      }
+      // What a `retain` stores goes to the phone with the card's end, so a
+      // phone that keeps its own memory can keep these facts too.
+      if (event.toolName === "retain") {
+        const facts = retainedFacts(event.args);
+        if (facts.length > 0) retains.set(event.toolCallId, facts);
       }
       const card = describeToolCall(event.toolName, event.args, event.intent);
       toolCards.set(event.toolCallId, card);
@@ -1491,6 +1500,8 @@ export default function ompRemoteBridge(
       if (replyWrites.delete(callId)) return;
       const card = toolCards.get(callId);
       toolCards.delete(callId);
+      const retained = retains.get(callId);
+      retains.delete(callId);
       bridge?.emitTool({
         phase: "end",
         callId,
@@ -1498,6 +1509,7 @@ export default function ompRemoteBridge(
         status: event.isError ? "error" : "done",
         title: card?.title ?? "",
         preview: toolPreview(card, result),
+        ...(retained !== undefined && !event.isError ? { retained } : {}),
       });
       showReplies(callId, result);
       repliesShown.delete(callId);

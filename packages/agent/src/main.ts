@@ -21,7 +21,7 @@ import {
 } from "@omp-remote/protocol/ipc";
 import { AgentStatusFile, agentStatusPath } from "./agent-status";
 import { resolveAgentBuild } from "./build";
-import { type ChatConfig, prepareChat } from "./chat";
+import { type ChatConfig, clearChatContexts, prepareChat } from "./chat";
 import { CollabController } from "./collab";
 import { meetsMinOmp, ompVersion } from "./collab/omp-cli";
 import { CollabRegistryClient } from "./collab/registry-client";
@@ -208,6 +208,8 @@ export async function startAgent(
     memory: agent.chat.memory,
     args: agent.chat.args,
   };
+  // A context file is read once, as its chat starts.
+  await clearChatContexts(stateDir()).catch(() => {});
   const svc = new AgentService({
     token,
     // A bridge dials with the file as it is now, which may have been
@@ -225,7 +227,7 @@ export async function startAgent(
     chat: {
       dir: chatConfig.dir,
       ...(chatConfig.model ? { model: chatConfig.model } : {}),
-      prepare: () => prepareChat(chatConfig, stateDir()),
+      prepare: (handed) => prepareChat(chatConfig, stateDir(), handed),
     },
     hidePrompts: agent.hidePrompts,
     modelNames,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ChatContext, RETAINED_CHARS, RETAINED_MAX } from "./chat-context";
 
 export const SessionMeta = z.object({
   id: z.string(),
@@ -136,6 +137,13 @@ export const ToolFrame = z.object({
    *  A `transcriptCleared` drops the cards from before it. Absent from older
    *  hosts. */
   at: z.number().optional(),
+  /** On the `end` of a `retain` call that worked: the facts it stored in the
+   *  host's long-term memory, so a phone can keep them too. Absent for other
+   *  tools and from older bridges. */
+  retained: z
+    .array(z.string().max(RETAINED_CHARS))
+    .max(RETAINED_MAX)
+    .optional(),
 });
 /** One background async job (task subagent, bash, eval) as surfaced to the phone. */
 export const JobRow = z.object({
@@ -372,8 +380,10 @@ export const SpawnFrame = z.object({
   /** Start a chat instead of a coding session: the host opens it in its own
    *  chat folder (`cwd` is ignored), in the background, with its configured
    *  chat model (unless `model` names one) and chat arguments. Sent only to a
-   *  host whose `replayStart.features` lists `chat`; never with `resume`. */
-  chat: z.literal(true).optional(),
+   *  host whose `replayStart.features` lists `chat`. An object also hands the
+   *  host the phone's memories and the conversation so far
+   *  ({@link ChatContext}); only to a host that lists `chatContext`. */
+  chat: z.union([z.literal(true), ChatContext]).optional(),
   /** Put the new session in plan mode, or start it on a goal, once its bridge
    *  connects. The host-agent holds it for the `spawnId` and sends the bridge
    *  a `setMode`. Sent only to a host whose `replayStart.features` lists

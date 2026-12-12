@@ -1,6 +1,7 @@
 // Browser-safe barrel. The node-only loopback IPC (`node:net`) lives at the
 // `@omp-remote/protocol/ipc` subpath so browser bundles (PWA) never pull it in.
 export * from "./frames";
+export * from "./chat-context";
 export * from "./codec";
 export * from "./aggregator";
 export * from "./client-auth";

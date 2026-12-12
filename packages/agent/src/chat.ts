@@ -1,5 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { type ChatContext, chatContextPrompt } from "@omp-remote/protocol";
 
 /** The `agent.chat` section of the host's config, defaults applied. */
 export interface ChatConfig {
@@ -31,6 +32,13 @@ export const CHAT_MEMORY_TOOLS: readonly string[] = [
 
 const PROMPT_FILE = "chat-prompt.md";
 const MEMORY_FILE = "chat-memory.yml";
+/** Where each chat's phone context waits for omp to read it. */
+const CONTEXT_DIR = "chat-context";
+
+/** Remove the context files earlier chats left; the agent does it at start. */
+export async function clearChatContexts(stateDir: string): Promise<void> {
+  await rm(join(stateDir, CONTEXT_DIR), { recursive: true, force: true });
+}
 
 const DEFAULT_PROMPT = `You are a helpful personal assistant in a chat app on the user's phone.
 This is a conversation, not a coding session: answer directly and keep replies
@@ -98,6 +106,9 @@ export function chatArgs(
 export async function prepareChat(
   cfg: ChatConfig,
   stateDir: string,
+  /** What the phone handed over for this session, and a name for its file
+   *  (the spawn id; only letters and digits of it are used). */
+  handed?: { context: ChatContext; name: string },
 ): Promise<ChatLaunch> {
   await mkdir(cfg.dir, { recursive: true });
   await mkdir(stateDir, { recursive: true });
@@ -111,5 +122,17 @@ export async function prepareChat(
     },
   );
   if (cfg.memory) await writeFile(memory, MEMORY_OVERLAY);
-  return { cwd: cfg.dir, extraArgs: chatArgs(cfg, { prompt, memory }) };
+  const extraArgs = chatArgs(cfg, { prompt, memory });
+  // The phone's memories and the conversation so far go in the system prompt
+  // of this session only, so neither shows as a message.
+  const text = handed ? chatContextPrompt(handed.context) : "";
+  if (handed && text.length > 0) {
+    const dir = join(stateDir, CONTEXT_DIR);
+    await mkdir(dir, { recursive: true });
+    const safe = handed.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+    const file = join(dir, `${safe.length > 0 ? safe : "chat"}.md`);
+    await writeFile(file, `${text}\n`, { mode: 0o600 });
+    extraArgs.push("--append-system-prompt", file);
+  }
+  return { cwd: cfg.dir, extraArgs };
 }

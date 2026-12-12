@@ -311,6 +311,7 @@ export class SessionBridge {
     status: string;
     title: string;
     preview: string;
+    retained?: string[];
   }): void {
     this.#send({ t: "tool", sessionId: this.#opts.meta.id, ...p });
   }
