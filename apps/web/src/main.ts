@@ -55,6 +55,8 @@ import { DismissedNotices } from "./core/dismissed-notices";
 import { installSessionHistory } from "./core/history-nav";
 import { randomId } from "./core/ids";
 import { LaunchPreferences } from "./core/launch-preferences";
+import { LocalChats, MemoryChatStorage } from "./core/local-chats";
+import { IdbChatStorage } from "./core/local-chats-idb";
 import { LocalClient } from "./core/local-client";
 import { MachineCatalogs } from "./core/machine-catalogs";
 import { MachineLabels } from "./core/machine-labels";
@@ -79,6 +81,7 @@ import {
   savePairing,
 } from "./core/pairing-browser";
 import { PendingTap } from "./core/pending-tap";
+import { PhoneMemory } from "./core/phone-memory";
 import { ProjectIcons } from "./core/project-icons";
 import { PushPreferences } from "./core/push-preferences";
 import { PushEnrolment, type PushManagerLike } from "./core/push-subscribe";
@@ -282,6 +285,24 @@ const nav = installSessionHistory({
 // matching session; if none registers within this window, the screen flips to a
 // failure the user can dismiss.
 const SPAWN_TIMEOUT_MS = 60_000;
+// What this phone remembers about its user, and its copies of local chats:
+// a chat's sessions are mirrored as the store takes their frames, and a
+// `retain` call in one of them adds its facts to the phone's memory.
+const phoneMemory = new PhoneMemory(deviceStorage);
+const phoneChats = new LocalChats(
+  typeof indexedDB === "undefined"
+    ? new MemoryChatStorage()
+    : new IdbChatStorage(indexedDB),
+  { learn: (facts, chatId) => phoneMemory.add(facts, chatId) },
+);
+const localChats = { chats: phoneChats, memory: phoneMemory };
+store.observeFrames((machineId, frame) =>
+  phoneChats.observeFrame(machineId, frame, (id) => store.transcriptFor(id)),
+);
+// Frames that landed before the stored chats loaded are caught up once.
+void phoneChats.ready.then(() =>
+  phoneChats.resync(store.tree(), (id) => store.transcriptFor(id)),
+);
 let spawnTimer: number | undefined;
 /** The pending spawn's request, which Open a fork anyway sends again. */
 let spawnRequest: { machineId: string; opts: SpawnOptions } | undefined;
@@ -298,6 +319,8 @@ function beginPendingSpawn(
 ): void {
   clearSpawnTimer();
   spawnRequest = { machineId, opts };
+  if (opts.localChat !== undefined)
+    phoneChats.expect(opts.localChat, spawnId, machineId);
   store.beginSpawn({
     machineId,
     cwd: opts.cwd,
@@ -700,6 +723,7 @@ const handlers: ControlHandlers = {
     if (taken) beginPendingSpawn(machineId, opts, spawnId);
     return taken;
   },
+  localChats,
   onContinue: (sessionId) => continueSession(sessionId, handlers.onSpawn),
   onForkSpawn: () => forkPendingSpawn(handlers.onSpawn),
   // A read like `sync`: straight onto the sealed channel, no passkey check.
@@ -923,6 +947,7 @@ function connectLocal(): void {
       if (sent) beginPendingSpawn(machineId, opts, spawnId);
       return sent;
     },
+    localChats,
     onContinue: (sessionId) =>
       continueSession(sessionId, activeHandlers.onSpawn),
     onForkSpawn: () => forkPendingSpawn(activeHandlers.onSpawn),

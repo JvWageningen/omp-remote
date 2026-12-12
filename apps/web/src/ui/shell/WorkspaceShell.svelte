@@ -15,35 +15,50 @@
   import { ComposerDrafts } from "../../core/composer-drafts";
   import { ComposerPreferences } from "../../core/composer-preferences";
   import { firstLoad } from "../../core/first-load";
+  import type { OverlayEntry } from "../../core/history-nav";
   import { RecentPrompts } from "../../core/recent-prompts";
   import { emptyTranscript } from "../../core/transcript";
+  import LocalChatView from "../conversation/LocalChatView.svelte";
   import SessionView from "../conversation/SessionView.svelte";
   import type { SessionViewControls, SessionViewData } from "../conversation/session-view";
   import { WorkspaceDialogs } from "../dialogs";
   import DialogHost from "../dialogs/DialogHost.svelte";
+  import { chatMachines } from "../dialogs/new-chat";
   import { tracker } from "../tracker.svelte";
   import Brand from "./Brand.svelte";
   import ConnectionStatus from "./ConnectionStatus.svelte";
   import Glyph from "./Glyph.svelte";
+  import LocalChatList from "./LocalChatList.svelte";
   import SessionTree from "./SessionTree.svelte";
   import WorkspaceStart from "./WorkspaceStart.svelte";
   import { keptViews } from "./kept-views";
+  import { liveChatSession, localChatRows } from "./local-chat-view";
   import { pendingValue } from "./pending-value.svelte";
   import { shortcutFor, stepSession } from "./shortcuts";
-  import {
-    CHAT_HEADING,
-    QUIET_LANDING,
-    type WorkspaceProps,
-    chatMachine,
-    landingText,
-    newSessionTitle,
-  } from "./workspace";
+  import { QUIET_LANDING, type WorkspaceProps, landingText, newSessionTitle } from "./workspace";
 
   let { store, changes, handlers, sessionPulse, orbState, connection, update }: WorkspaceProps = $props();
   const uid = $props.id();
   const contentId = `${uid}-content`;
   const track = $derived(tracker(changes));
-  /** The store as the screen shows it: a pending start hides the selection. */
+
+  /** The phone's copies of its local chats, newest first; none where nothing keeps them. */
+  const phoneChats = $derived(handlers.localChats?.chats);
+  const trackChats = $derived(phoneChats === undefined ? undefined : tracker(phoneChats));
+  const localChats = $derived.by(() => {
+    trackChats?.();
+    return { list: phoneChats?.list() ?? [], saveFailed: phoneChats?.saveFailed === true };
+  });
+  /** The stored local chat on screen, and its history entry (back closes it). */
+  let storedId = $state<string>();
+  let storedEntry: OverlayEntry | undefined;
+  const storedChat = $derived.by(() => {
+    trackChats?.();
+    return storedId === undefined ? undefined : phoneChats?.get(storedId);
+  });
+
+  /** The store as the screen shows it: a pending start hides the selection,
+   *  and so does a stored local chat opened over it. */
   const shown = $derived.by(() => {
     track();
     const pending = store.pendingSpawn();
@@ -51,10 +66,63 @@
       tree: store.tree(),
       connecting: store.connecting(),
       pending,
-      session: pending === undefined ? store.selectedSession() : undefined,
+      session: pending === undefined && storedChat === undefined ? store.selectedSession() : undefined,
     };
   });
-  const detailShown = $derived(shown.session !== undefined || shown.pending !== undefined);
+  const detailShown = $derived(
+    shown.session !== undefined || shown.pending !== undefined || storedChat !== undefined,
+  );
+  const chatRows = $derived(
+    localChatRows(localChats.list, shown.tree, { chat: storedChat?.chatId, session: shown.session?.id }),
+  );
+
+  function closeStored(): void {
+    const entry = storedEntry;
+    storedEntry = undefined;
+    storedId = undefined;
+    entry?.dismiss();
+  }
+
+  /** A Local chats row: the chat's live session when one runs, else the
+   *  phone's stored copy, which takes a history entry so back leaves it. */
+  function openLocalChat(chatId: string): void {
+    const chat = phoneChats?.get(chatId);
+    if (chat === undefined) return;
+    const live = liveChatSession(chat, shown.tree);
+    if (live !== undefined) {
+      selectSession(live);
+      return;
+    }
+    if (storedId === chatId) return;
+    closeStored();
+    storedId = chatId;
+    storedEntry = handlers.onOverlay(() => {
+      storedEntry = undefined;
+      storedId = undefined;
+    });
+  }
+
+  /** Open a session from the rail; a stored chat on screen gives way. */
+  function selectSession(sessionId: string): void {
+    closeStored();
+    handlers.onSelect(sessionId);
+  }
+
+  function deleteStored(): void {
+    const id = storedId;
+    closeStored();
+    if (id !== undefined) phoneChats?.remove(id);
+  }
+
+  // A stored chat whose session came live (Continue's resume landed, or its
+  // machine came back) and is the open one: the live view takes over.
+  $effect(() => {
+    track();
+    const chat = storedChat;
+    if (chat === undefined || shown.pending !== undefined) return;
+    const live = liveChatSession(chat, shown.tree);
+    if (live !== undefined && store.selectedSession()?.id === live) untrack(closeStored);
+  });
 
   /** The landing's words for the tree now; the ones that wait on a source say nothing until the
    *  wait has lasted past Hardpoint's skeleton delay, and then stay the hold. */
@@ -285,7 +353,7 @@
       if (next === undefined) return;
       event.preventDefault();
       stepped = next;
-      handlers.onSelect(next);
+      selectSession(next);
       return;
     }
     const view = id === undefined ? undefined : views.get(id);
@@ -311,29 +379,34 @@
     dialogs.openSpawn(machineId, selected);
   }
 
-  /** The machine a new chat would start on; none hides New chat. */
-  const chatOn = $derived(
-    chatMachine(
-      shown.tree,
-      shown.tree.find((machine) =>
-        machine.projects.some((project) => project.sessions.some((item) => item.id === shown.session?.id)),
-      )?.machineId,
-    ),
-  );
+  /** A machine here can start chats (online or not); none hides New chat. */
+  const canChat = $derived(chatMachines(shown.tree).length > 0);
 
-  /** New chat: a session in the machine's chat folder, on its chat model.
-   *  Its tools only read, so nothing waits on an approval. */
+  /** New chat: the sheet that picks its kind, machine and model. It
+   *  suggests the open session's machine. */
   function newChat(): void {
-    if (chatOn === undefined) return;
-    void handlers.onSpawn(chatOn, { cwd: CHAT_HEADING, approvalMode: "write", chat: true });
+    const openId = store.selectedSession()?.id;
+    dialogs.openChat(
+      shown.tree.find((machine) =>
+        machine.projects.some((project) => project.sessions.some((item) => item.id === openId)),
+      )?.machineId,
+    );
   }
 
-  /** Try again after a failed start: New session with that start's choices. */
+  /** Try again after a failed start: New session with that start's choices,
+   *  or for a chat its own sheet. */
   function retry(): void {
     const spawn = shown.pending;
     handlers.onCancelSpawn();
-    if (spawn?.options === undefined) dialogs.openSpawn(spawn?.machineId);
-    else dialogs.retrySpawn(spawn.machineId, spawn.options);
+    const options = spawn?.options;
+    if (spawn === undefined || options === undefined) {
+      dialogs.openSpawn(spawn?.machineId);
+      return;
+    }
+    const stored = options.localChat === undefined ? undefined : phoneChats?.get(options.localChat);
+    if (stored !== undefined && stored.sessions.length > 0) dialogs.continueChat(stored);
+    else if (options.chat !== undefined || options.localChat !== undefined) dialogs.openChat(spawn.machineId);
+    else dialogs.retrySpawn(spawn.machineId, options);
   }
 </script>
 
@@ -358,20 +431,21 @@
       {orbState}
       machineLastSeen={(machineId) => handlers.machineLastSeen?.(machineId)}
       projectIcon={(machineId, name) => handlers.projectIcon?.(machineId, name)}
-      onselect={(sessionId) => handlers.onSelect(sessionId)}
+      onselect={selectSession}
       onnewsession={(machineId, root) => dialogs.openSpawnInProject(machineId, root)}
       onpair={() => dialogs.openSettings("pair")}
       onentered={quiet}
       schedule={handlers.schedule}
       now={handlers.now}
     />
+    <LocalChatList rows={chatRows} saveFailed={localChats.saveFailed} onopen={openLocalChat} />
     <div class="rail-footer">
       {#if update?.waiting}
         <Button variant="secondary" attention class="update" onclick={() => update?.reloadNow()}
           ><Glyph d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />Update now</Button
         >
       {/if}
-      {#if chatOn !== undefined}
+      {#if canChat}
         <Button
           variant="primary"
           class="new-chat"
@@ -380,7 +454,7 @@
         >
       {/if}
       <Button
-        variant={chatOn === undefined ? "primary" : "secondary"}
+        variant={canChat ? "secondary" : "primary"}
         class="new-session"
         disabled={shown.tree.length === 0}
         title={newSessionTitle(shown.tree, shown.connecting)}
@@ -421,6 +495,15 @@
         onfork={handlers.onForkSpawn}
         onretry={retry}
         oncancel={() => handlers.onCancelSpawn()}
+      />
+    {:else if storedChat !== undefined}
+      <LocalChatView
+        chat={storedChat}
+        canContinue={canChat}
+        onback={closeStored}
+        oncontinue={() => dialogs.continueChat(storedChat)}
+        ondelete={deleteStored}
+        onOverlay={(close) => handlers.onOverlay(close)}
       />
     {:else if shown.session === undefined}
       <WorkspaceStart

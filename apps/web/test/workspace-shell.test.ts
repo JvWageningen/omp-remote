@@ -1041,7 +1041,7 @@ test("once the rail's rows are in, a dialog opened on the first load shows witho
   expect(about.querySelector("dl .hp-enter")).toBeNull();
 });
 
-test("New chat shows only for a machine whose agent offers chats, and asks that machine for one", async () => {
+test("New chat shows only for a machine whose agent offers chats, and opens its sheet before anything starts", async () => {
   const asked: unknown[] = [];
   const { store, pane } = phone(undefined, {
     onSpawn: async (machineId, opts) => {
@@ -1064,7 +1064,21 @@ test("New chat shows only for a machine whose agent offers chats, and asks that 
   flushSync();
   expect(names()).toEqual(["New chat", "New session", "Usage", "Settings"]);
 
+  // The sheet asks for the kind, machine and model first: nothing is sent
+  // until Start. This workspace keeps no local chats, so the chat is remote.
   footer()[0]?.click();
+  flushSync();
+  await tick();
+  flushSync();
+  expect(asked).toEqual([]);
+  const sheet = [
+    ...document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+  ].find((node) => node.querySelector("h1, h2")?.textContent === "New chat");
+  if (!sheet) throw new Error("New chat did not open");
+  expect(sheet.querySelector("select")?.value).toBe("tower");
+  buttonNamed(sheet, "Start chat").click();
+  await tick();
+  flushSync();
   expect(asked).toEqual([
     ["tower", { cwd: "Chats", approvalMode: "write", chat: true }],
   ]);

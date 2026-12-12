@@ -5,6 +5,7 @@ import type { MachineNode } from "../../core/session-tree";
 import type { ControlHandlers } from "../handlers";
 import type { Subscribable } from "../tracker.svelte";
 import type { DialogState } from "./dialog-state.svelte";
+import type { NewChatState } from "./new-chat-state.svelte";
 import type { SettingsPages } from "./settings-pages.svelte";
 import type { AccountState } from "./settings/account-state.svelte";
 import type { SpawnState } from "./spawn-state.svelte";
@@ -38,6 +39,7 @@ export type SettingsPage =
   | "projects"
   | "launch"
   | "chat"
+  | "memory"
   | "notifications"
   | "appearance"
   | "about";
@@ -50,6 +52,8 @@ export interface DialogHostProps {
   usage: DialogState;
   /** New session's form and its dialog. */
   spawn: SpawnState;
+  /** New chat's sheet and its dialog. */
+  newChat: NewChatState;
   /** Which Settings page is open, and its history entry. */
   settingsPages: SettingsPages;
   /** Settings opens to pair a machine: the pairing code field takes focus. */

@@ -2,9 +2,11 @@ import type { SessionMeta } from "@omp-remote/protocol";
 import type { ChatPreferences } from "../core/chat-preferences";
 import type { ComposerPreferences } from "../core/composer-preferences";
 import { LaunchPreferences } from "../core/launch-preferences";
+import type { LocalChat } from "../core/local-chats";
 import type { MachineNode } from "../core/session-tree";
 import type { SpawnOptions } from "../core/spawn-frame";
 import { DialogState } from "./dialogs/dialog-state.svelte";
+import { NewChatState } from "./dialogs/new-chat-state.svelte";
 import { SettingsPages } from "./dialogs/settings-pages.svelte";
 import { AccountState } from "./dialogs/settings/account-state.svelte";
 import { SpawnState } from "./dialogs/spawn-state.svelte";
@@ -35,6 +37,7 @@ export class WorkspaceDialogs {
   readonly #usage = new DialogState((close) => this.#handlers.onOverlay(close));
   readonly #launchPreferences = new LaunchPreferences();
   readonly #spawn: SpawnState;
+  readonly #newChat: NewChatState;
   /** `DialogHost`'s props, an `islandProps` object `update` keeps current. */
   readonly host: DialogHostProps;
   #handlers: ControlHandlers;
@@ -47,6 +50,7 @@ export class WorkspaceDialogs {
   ) {
     this.#handlers = handlers;
     this.#spawn = new SpawnState(this.#launchPreferences, handlers);
+    this.#newChat = new NewChatState(handlers);
     this.host = islandProps({
       ctx: {
         tree: [],
@@ -62,6 +66,7 @@ export class WorkspaceDialogs {
       about: this.#about,
       usage: this.#usage,
       spawn: this.#spawn,
+      newChat: this.#newChat,
       settingsPages: this.#settingsPages,
       focusPair: false,
     });
@@ -73,6 +78,7 @@ export class WorkspaceDialogs {
     this.host.ctx.handlers = handlers;
     this.#launchPreferences.observeProjects(tree);
     this.#spawn.update(tree, handlers);
+    this.#newChat.update(tree, handlers);
   }
 
   openUsage(): void {
@@ -96,6 +102,7 @@ export class WorkspaceDialogs {
   dispose(): void {
     this.closeSettings();
     this.#spawn.dialog.close();
+    this.#newChat.dialog.close();
     this.#usage.close();
   }
 
@@ -103,6 +110,17 @@ export class WorkspaceDialogs {
    *  from a session, in its directory with its model. */
   openSpawn(machineId?: string, session?: SessionMeta): void {
     this.#spawn.open(machineId, session);
+  }
+
+  /** Open New chat; `openMachine` is the open session's machine, which the
+   *  sheet suggests when it can chat. */
+  openChat(openMachine?: string): void {
+    this.#newChat.open(openMachine);
+  }
+
+  /** Open the chat sheet to go on with a stored local chat. */
+  continueChat(chat: LocalChat): void {
+    this.#newChat.openContinue(chat);
   }
 
   /** Open New session from a project heading's +; see

@@ -369,6 +369,7 @@ export class AppStore {
   readonly #machineUsage: MachineUsage;
   /** This device's copy of each machine's away time (see {@link setNotifyAway}). */
   #notifyAway: NotifyAway | undefined;
+  #frameObserver: ((machineId: string, frame: SealedFrame) => void) | undefined;
   /** Each machine's project icons on this device (see {@link setProjectIcons}). */
   #projectIcons: ProjectIcons | undefined;
   /** Sessions that ended lately, kept on this device for a while (see {@link RecentlyEnded}). */
@@ -786,6 +787,19 @@ export class AppStore {
    * is ignored.
    */
   applyFrame(machineId: string, frame: SealedFrame): void {
+    this.#applyFrame(machineId, frame);
+    this.#frameObserver?.(machineId, frame);
+  }
+
+  /** Hear every frame once the store has taken it (the phone's local chats
+   *  mirror their sessions this way); one observer, replaced by the next. */
+  observeFrames(
+    observer: (machineId: string, frame: SealedFrame) => void,
+  ): void {
+    this.#frameObserver = observer;
+  }
+
+  #applyFrame(machineId: string, frame: SealedFrame): void {
     this.#presence?.observe([machineId], this.#now());
     this.#cachedOnly.delete(machineId);
     if (this.#backOnline(machineId)) this.#emit();

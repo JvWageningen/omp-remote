@@ -16,6 +16,8 @@
     { value: "projects", label: "Projects", shown: () => true },
     { value: "launch", label: "New sessions", shown: () => true },
     { value: "chat", label: "Chat", shown: () => true },
+    // Only where this device keeps local chats and what they taught it.
+    { value: "memory", label: "Memory", shown: (h) => h.localChats !== undefined },
     { value: "notifications", label: "Notifications", shown: (h) => h.push !== undefined },
     { value: "appearance", label: "Appearance", shown: (h) => h.appearance !== undefined },
     { value: "about", label: "About", shown: () => true },
@@ -41,6 +43,7 @@
   import ChatSection from "./settings/ChatSection.svelte";
   import LaunchSection from "./settings/LaunchSection.svelte";
   import MachinesSection from "./settings/MachinesSection.svelte";
+  import MemorySection from "./settings/MemorySection.svelte";
   import NotificationsSection from "./settings/NotificationsSection.svelte";
   import ProjectsSection from "./settings/ProjectsSection.svelte";
   import type { WorkspaceContext } from "./workspace-context";
@@ -101,6 +104,8 @@
         <LaunchSection {ctx} />
       {:else if category.value === "chat"}
         <ChatSection chat={ctx.chat} />
+      {:else if category.value === "memory" && ctx.handlers.localChats}
+        <MemorySection memory={ctx.handlers.localChats.memory} onOverlay={(close) => ctx.handlers.onOverlay(close)} />
       {:else if category.value === "notifications" && ctx.handlers.push}
         <NotificationsSection push={ctx.handlers.push} schedule={ctx.handlers.schedule} now={ctx.handlers.now} />
       {:else if category.value === "appearance" && ctx.handlers.appearance}

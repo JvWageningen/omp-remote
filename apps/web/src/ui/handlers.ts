@@ -15,7 +15,9 @@ import type {
 import type { RelayState } from "../core/client";
 import type { ConnectionStatus } from "../core/connection-state";
 import type { OverlayEntry } from "../core/history-nav";
+import type { LocalChats } from "../core/local-chats";
 import type { UsageOverview } from "../core/machine-usage";
+import type { PhoneMemory } from "../core/phone-memory";
 import type { PushEnrolment } from "../core/push-subscribe";
 import type { ResendOutcome } from "../core/resend";
 import type { SignInPreferences } from "../core/sign-in-preferences";
@@ -175,6 +177,13 @@ export interface ControlHandlers extends TreeHandlers {
     confirmWithoutPhotos: () => Promise<boolean>,
   ): Promise<ResendOutcome>;
   onSpawn(machineId: string, opts: SpawnOptions): Promise<boolean>;
+  /**
+   * This phone's copies of its local chats and what it remembers about its
+   * user, for New chat, the rail's Local chats and Settings > Memory. A start
+   * sent with `SpawnOptions.localChat` joins that chat. Undefined where
+   * nothing keeps them (the dev previews): every chat is a remote one there.
+   */
+  localChats?: { readonly chats: LocalChats; readonly memory: PhoneMemory };
   /**
    * Reopen a session that ended this load, on the machine it ran on, as a
    * resume spawn with the saved launch defaults. False when it cannot be sent.

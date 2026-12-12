@@ -144,29 +144,6 @@ export function landingText(
   };
 }
 
-/** What New chat names its start on the waiting screen; the host's chat
- *  folder has the same name by default, so the session lists under it. */
-export const CHAT_HEADING = "Chats";
-
-/**
- * The machine New chat starts on: `preferred` (the open session's machine)
- * when it can chat, else the first that can. A machine can chat when its
- * agent lists the `chat` feature and it is reachable now.
- */
-export function chatMachine(
-  tree: readonly MachineNode[],
-  preferred?: string,
-): string | undefined {
-  const able = tree.filter(
-    (machine) =>
-      machine.features?.has("chat") === true &&
-      !machine.offline &&
-      !machine.unpaired,
-  );
-  return (able.find((machine) => machine.machineId === preferred) ?? able[0])
-    ?.machineId;
-}
-
 /** New session's tooltip: why it is off, or what it does. */
 export function newSessionTitle(
   tree: readonly MachineNode[],

@@ -294,6 +294,30 @@ omp config set memory.backend mnemopi
 omp config set mnemopi.scoping global
 ```
 
+### Local and remote chats
+
+**New chat** asks for a kind, a machine and a model. The app suggests a machine
+that is online (the open session's, else the one you chatted on last); the
+choice is yours. Each machine lists its own models, so one with local models
+offers them and one without does not.
+
+- **Remote**: saved on the machine only, and uses that machine's memory.
+- **Local**: also saved on the phone, under **Local chats**, so you can read it
+  with every machine off. It uses the machine's memory and the phone's.
+
+The phone's memory is the facts models stored during local chats. The phone
+hands them to the machine with every local chat, so a fact learned on one
+machine is known on the next. Settings > Memory lists them and deletes them.
+
+**Continue** on a local chat goes on in its session when you pick the machine it
+last ran on, and starts a new session with the conversation so far on any other.
+A long conversation is handed over with its most recent part only.
+
+Local chats and the phone's memory live in the app's storage on that device
+(IndexedDB and localStorage), unencrypted like its other device state. Clearing
+the site's data removes them; the copies on the machines stay. Signing out does
+not remove them.
+
 ## Optional HTTPS
 
 HTTPS turns on install, push notifications and passkeys. The server itself always

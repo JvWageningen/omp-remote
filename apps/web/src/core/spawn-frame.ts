@@ -1,5 +1,6 @@
 import type {
   ApprovalMode,
+  ChatContext,
   SpawnFrame,
   SpawnTarget,
   SpawnThinkingLevel,
@@ -24,8 +25,14 @@ export interface SpawnOptions {
   start?: SpawnStart;
   /** New chat: the host opens it in its own chat folder and ignores `cwd`,
    *  which only names the start on the waiting screen. Set only for a machine
-   *  whose agent lists the `chat` feature; never with `resume`. */
-  chat?: true;
+   *  whose agent lists the `chat` feature. An object also hands the host
+   *  this phone's memories and the conversation so far (a local chat), only
+   *  for an agent that lists `chatContext`. A `resume` carries the object
+   *  alone: the stored session is a chat already. */
+  chat?: true | ChatContext;
+  /** The local chat (`LocalChats`) this start belongs to. It stays on the
+   *  phone: the session the host reports for the start joins that chat. */
+  localChat?: string;
 }
 
 /** How a new session starts (`SpawnFrame.start`). */
@@ -53,10 +60,11 @@ export function spawnFrame(
   if (resume !== undefined) {
     frame.resume = resume;
     if (fork) frame.fork = fork;
+    if (typeof opts.chat === "object") frame.chat = opts.chat;
   } else {
     if (opts.model !== undefined) frame.model = opts.model;
     if (opts.start !== undefined) frame.start = opts.start;
-    if (opts.chat) frame.chat = true;
+    if (opts.chat !== undefined) frame.chat = opts.chat;
   }
   return frame;
 }
