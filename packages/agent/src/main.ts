@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   type Config,
   loadConfig,
@@ -16,9 +17,11 @@ import {
   prepareIpcEndpoint,
   readSecret,
   resolveIpcToken,
+  stateDir,
 } from "@omp-remote/protocol/ipc";
 import { AgentStatusFile, agentStatusPath } from "./agent-status";
 import { resolveAgentBuild } from "./build";
+import { type ChatConfig, prepareChat } from "./chat";
 import { CollabController } from "./collab";
 import { meetsMinOmp, ompVersion } from "./collab/omp-cli";
 import { CollabRegistryClient } from "./collab/registry-client";
@@ -40,6 +43,7 @@ import { NotifyState, notifyStatePath } from "./notify-state";
 import { ProjectIcons } from "./project-icons";
 import { agentSocketUrl } from "./server-url";
 import { AgentService, type DevClientConfig } from "./service";
+import { backgroundAvailable } from "./spawn";
 import { TokenWatcher } from "./token-watcher";
 import { Uplink, type UplinkDevice } from "./uplink";
 import { UsageTracker } from "./usage";
@@ -197,6 +201,13 @@ export async function startAgent(
   // instead of being told this machine runs none.
   const discovered = Promise.withResolvers<void>();
   const tokenFile = ipcTokenPath();
+  const chatConfig: ChatConfig = {
+    dir: agent.chat.dir ?? join(stateDir(), "Chats"),
+    ...(agent.chat.model ? { model: agent.chat.model } : {}),
+    tools: agent.chat.tools,
+    memory: agent.chat.memory,
+    args: agent.chat.args,
+  };
   const svc = new AgentService({
     token,
     // A bridge dials with the file as it is now, which may have been
@@ -210,6 +221,12 @@ export async function startAgent(
     // Each listed project's icon, read from its root on this disk.
     projectIcons: new ProjectIcons(),
     spawnIn: agent.spawnIn,
+    background: backgroundAvailable(),
+    chat: {
+      dir: chatConfig.dir,
+      ...(chatConfig.model ? { model: chatConfig.model } : {}),
+      prepare: () => prepareChat(chatConfig, stateDir()),
+    },
     hidePrompts: agent.hidePrompts,
     modelNames,
     ompBin: agent.ompBin,

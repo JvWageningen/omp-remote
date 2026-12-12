@@ -1711,7 +1711,11 @@ test("Open in starts at the chosen machine's default, and is what Start sends", 
   );
   const spawn = await openSpawn(root);
   await choose(spawn, "Machine", "desk");
-  expect(await options(spawn, "Open in")).toEqual(["Terminal", "VS Code"]);
+  expect(await options(spawn, "Open in")).toEqual([
+    "Terminal",
+    "VS Code",
+    "Background (no window)",
+  ]);
   expect(chosen(spawn, "Open in")).toBe("VS Code");
 
   // Another machine starts at its own default, and coming back reseeds this one.

@@ -56,6 +56,22 @@ const devClientShape = z.strictObject({
   port: z.number().int().optional(),
   origins: z.array(z.string()).optional(),
 });
+/** Chats started from the phone (New chat): where they run and with what. */
+const chatShape = z.strictObject({
+  /** The folder every chat runs in; `Chats` in the state dir by default. Its
+   *  name is the heading the phone lists chats under. */
+  dir: z.string().optional(),
+  /** The model a chat starts on unless the phone names one (an omp model
+   *  id, such as a local `llama-swap/<model>`); omp's default otherwise. */
+  model: z.string().optional(),
+  /** The omp tools a chat may use; web search and reading by default. */
+  tools: z.array(z.string().regex(/^[a-z0-9_]{1,64}$/)).optional(),
+  /** Give chats omp's local long-term memory and its memory tools; on by
+   *  default. */
+  memory: z.boolean().optional(),
+  /** More omp arguments for every chat. */
+  args: z.array(z.string()).optional(),
+});
 const agentShape = z.strictObject({
   serverUrl: z.url(),
   /**
@@ -77,6 +93,7 @@ const agentShape = z.strictObject({
    *  past sessions. One that is not a regular expression is skipped, never
    *  an error. */
   hidePrompts: z.array(z.string()).optional(),
+  chat: chatShape.optional(),
   devClient: devClientShape.optional(),
 });
 
@@ -88,6 +105,13 @@ export const AgentSection = agentShape.transform((v) => ({
   ompBin: v.ompBin ?? agentDefaults.ompBin,
   spawnIn: v.spawnIn ?? agentDefaults.spawnIn,
   hidePrompts: v.hidePrompts ?? [],
+  chat: {
+    dir: v.chat?.dir,
+    model: v.chat?.model,
+    tools: v.chat?.tools ?? ["web_search", "read"],
+    memory: v.chat?.memory ?? true,
+    args: v.chat?.args ?? [],
+  },
   devClient: v.devClient
     ? {
         port: v.devClient.port ?? 4319,
@@ -118,5 +142,6 @@ export const KNOWN_KEYS: Record<string, readonly string[]> = {
   server: Object.keys(serverShape.shape),
   "server.listen": Object.keys(listenShape.shape),
   agent: Object.keys(agentShape.shape),
+  "agent.chat": Object.keys(chatShape.shape),
   "agent.devClient": Object.keys(devClientShape.shape),
 };

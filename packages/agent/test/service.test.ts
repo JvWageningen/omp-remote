@@ -1100,6 +1100,7 @@ test("a spawn the host could not launch answers the phone at once, with its reas
         platform: "linux",
         posixTerminal:
           opts.spawnId === "n3" ? null : "/usr/bin/x-terminal-emulator",
+        tmux: null,
         launch: () => Promise.reject(new Error("launcher exited")),
       }),
   });
@@ -4655,4 +4656,141 @@ test("a wait the app says it had on screen is told as seen to every device, but 
   svc.deliverDownlink({ t: "noticeSeen", sessionId: "s1", at: 7 });
   expect(live.slice(1)).toEqual([{ t: "deskSeen", sessionId: "s1", at: 7 }]);
   session.close();
+});
+
+test("a chat spawn runs in the chat folder, in the background, on the chat model with the chat's arguments", async () => {
+  const seen: SpawnOptions[] = [];
+  let launched = Promise.withResolvers<void>();
+  svc = new AgentService({
+    token: "tok",
+    ipcPath: ipcAddr(),
+    spawnIn: "terminal",
+    chat: {
+      dir: "/home/me/Chats",
+      model: "local/qwen",
+      prepare: async () => ({
+        cwd: "/home/me/Chats",
+        extraArgs: ["--no-lsp"],
+      }),
+    },
+    spawn: (opts) => {
+      seen.push(opts);
+      launched.resolve();
+      return { route: "background" };
+    },
+  });
+  await svc.start();
+  const frame = {
+    t: "spawn" as const,
+    machineId: "m1",
+    approvalMode: "always-ask" as const,
+  };
+
+  // New chat: the phone's cwd is ignored, the chat model is the default.
+  svc.deliverDownlink({ ...frame, cwd: "", chat: true, spawnId: "c1" });
+  await launched.promise;
+  // The phone's own model wins.
+  launched = Promise.withResolvers<void>();
+  svc.deliverDownlink({
+    ...frame,
+    cwd: "",
+    chat: true,
+    model: "local/other",
+    spawnId: "c2",
+  });
+  await launched.promise;
+  // A session started in the chat folder (a past chat, say) is a chat too.
+  launched = Promise.withResolvers<void>();
+  svc.deliverDownlink({ ...frame, cwd: "/home/me/Chats", spawnId: "c3" });
+  await launched.promise;
+  // Any other folder is an ordinary session.
+  svc.deliverDownlink({ ...frame, cwd: "/x/proj", spawnId: "c4" });
+
+  expect(
+    seen.map(({ cwd, model, openIn, extraArgs }) => ({
+      cwd,
+      model,
+      openIn,
+      extraArgs,
+    })),
+  ).toEqual([
+    {
+      cwd: "/home/me/Chats",
+      model: "local/qwen",
+      openIn: "background",
+      extraArgs: ["--no-lsp"],
+    },
+    {
+      cwd: "/home/me/Chats",
+      model: "local/other",
+      openIn: "background",
+      extraArgs: ["--no-lsp"],
+    },
+    {
+      cwd: "/home/me/Chats",
+      model: "local/qwen",
+      openIn: "background",
+      extraArgs: ["--no-lsp"],
+    },
+    {
+      cwd: "/x/proj",
+      model: undefined,
+      openIn: "terminal",
+      extraArgs: undefined,
+    },
+  ]);
+});
+
+test("an agent set up for chats and background sessions says so in replayStart; a chat spawn to one that is not fails", async () => {
+  svc = new AgentService({
+    token: "tok",
+    ipcPath: ipcAddr(),
+    background: true,
+    chat: {
+      dir: "/home/me/Chats",
+      prepare: async () => ({ cwd: "/home/me/Chats", extraArgs: [] }),
+    },
+    spawn: () => ({ route: "background" }),
+  });
+  await svc.start();
+  const start = svc.replay()[0];
+  expect(start).toMatchObject({
+    t: "replayStart",
+    spawnTargets: {
+      default: "terminal",
+      available: ["terminal", "background"],
+    },
+  });
+  expect(start && "features" in start ? start.features : []).toContain("chat");
+  await svc.stop();
+
+  const errors: string[] = [];
+  let spawned = 0;
+  const told = Promise.withResolvers<void>();
+  svc = new AgentService({
+    token: "tok",
+    ipcPath: ipcAddr(),
+    spawn: () => {
+      spawned += 1;
+      return { route: "terminal" };
+    },
+  });
+  await svc.start();
+  svc.subscribe((message) => {
+    if (message.t !== "spawnError") return;
+    errors.push(message.code);
+    told.resolve();
+  });
+  expect(svc.replay()[0]).not.toMatchObject({ features: ["chat"] });
+  svc.deliverDownlink({
+    t: "spawn",
+    machineId: "m1",
+    cwd: "",
+    chat: true,
+    approvalMode: "always-ask",
+    spawnId: "c9",
+  });
+  await told.promise;
+  expect(errors).toEqual(["spawn-failed"]);
+  expect(spawned).toBe(0);
 });

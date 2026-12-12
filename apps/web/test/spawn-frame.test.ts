@@ -94,3 +94,28 @@ test("openIn goes into the frame only when it was chosen, for a new session, a r
   });
   expect(SpawnFrame.parse(JSON.parse(JSON.stringify(fork)))).toEqual(fork);
 });
+
+test("a new chat asks the host for a chat, and a resume never does", () => {
+  expect(
+    spawnFrame("m1", { cwd: "Chats", approvalMode: "write", chat: true }, "s1"),
+  ).toEqual({
+    t: "spawn",
+    machineId: "m1",
+    cwd: "Chats",
+    approvalMode: "write",
+    spawnId: "s1",
+    chat: true,
+  });
+  expect(
+    spawnFrame(
+      "m1",
+      {
+        cwd: "Chats",
+        approvalMode: "write",
+        chat: true,
+        resume: "0123abcd-0000",
+      },
+      "s2",
+    ).chat,
+  ).toBeUndefined();
+});

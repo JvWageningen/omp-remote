@@ -330,9 +330,11 @@ export const StoredSessionId = z.string().regex(/^[0-9a-f][0-9a-f-]{7,63}$/);
  * Where a phone spawn opens omp: `terminal` is the OS terminal (Windows
  * Terminal, conhost, Terminal.app, `x-terminal-emulator`); `vscode` hands the
  * launch to the omp-manager VS Code extension through a launch request (the
- * project's window, or a new window on the project).
+ * project's window, or a new window on the project); `background` runs omp
+ * with no window at all (a detached tmux session, or a headless console on
+ * Windows), for a host nobody is logged in to.
  */
-export const SpawnTarget = z.enum(["terminal", "vscode"]);
+export const SpawnTarget = z.enum(["terminal", "vscode", "background"]);
 export type SpawnTarget = z.infer<typeof SpawnTarget>;
 /**
  * Phone → agent: launch a new `omp` session on the machine. `machineId` names
@@ -367,6 +369,11 @@ export const SpawnFrame = z.object({
   /** Where to open omp; absent means the machine's default (`agent.spawnIn`).
    *  Sent only to a host whose `replayStart` lists `spawnTargets`. */
   openIn: SpawnTarget.optional(),
+  /** Start a chat instead of a coding session: the host opens it in its own
+   *  chat folder (`cwd` is ignored), in the background, with its configured
+   *  chat model (unless `model` names one) and chat arguments. Sent only to a
+   *  host whose `replayStart.features` lists `chat`; never with `resume`. */
+  chat: z.literal(true).optional(),
   /** Put the new session in plan mode, or start it on a goal, once its bridge
    *  connects. The host-agent holds it for the `spawnId` and sends the bridge
    *  a `setMode`. Sent only to a host whose `replayStart.features` lists

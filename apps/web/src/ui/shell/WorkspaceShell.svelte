@@ -30,7 +30,14 @@
   import { keptViews } from "./kept-views";
   import { pendingValue } from "./pending-value.svelte";
   import { shortcutFor, stepSession } from "./shortcuts";
-  import { QUIET_LANDING, type WorkspaceProps, landingText, newSessionTitle } from "./workspace";
+  import {
+    CHAT_HEADING,
+    QUIET_LANDING,
+    type WorkspaceProps,
+    chatMachine,
+    landingText,
+    newSessionTitle,
+  } from "./workspace";
 
   let { store, changes, handlers, sessionPulse, orbState, connection, update }: WorkspaceProps = $props();
   const uid = $props.id();
@@ -304,6 +311,23 @@
     dialogs.openSpawn(machineId, selected);
   }
 
+  /** The machine a new chat would start on; none hides New chat. */
+  const chatOn = $derived(
+    chatMachine(
+      shown.tree,
+      shown.tree.find((machine) =>
+        machine.projects.some((project) => project.sessions.some((item) => item.id === shown.session?.id)),
+      )?.machineId,
+    ),
+  );
+
+  /** New chat: a session in the machine's chat folder, on its chat model.
+   *  Its tools only read, so nothing waits on an approval. */
+  function newChat(): void {
+    if (chatOn === undefined) return;
+    void handlers.onSpawn(chatOn, { cwd: CHAT_HEADING, approvalMode: "write", chat: true });
+  }
+
   /** Try again after a failed start: New session with that start's choices. */
   function retry(): void {
     const spawn = shown.pending;
@@ -347,8 +371,16 @@
           ><Glyph d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" />Update now</Button
         >
       {/if}
+      {#if chatOn !== undefined}
+        <Button
+          variant="primary"
+          class="new-chat"
+          title="Start a chat with a model on your machine."
+          onclick={newChat}><Glyph d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />New chat</Button
+        >
+      {/if}
       <Button
-        variant="primary"
+        variant={chatOn === undefined ? "primary" : "secondary"}
         class="new-session"
         disabled={shown.tree.length === 0}
         title={newSessionTitle(shown.tree, shown.connecting)}
@@ -505,6 +537,7 @@
     gap: var(--space-2);
   }
   .rail-footer :global(.new-session),
+  .rail-footer :global(.new-chat),
   .rail-footer :global(.update) {
     grid-column: 1 / -1;
   }

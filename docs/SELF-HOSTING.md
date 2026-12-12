@@ -221,7 +221,12 @@ added with `join` has only an `agent` section.
 | `agent.collab` | `false` | Bridge OMP `/collab` sessions. The agent serves the Collab relay itself on loopback. |
 | `agent.collabRelayPort` | `4317` | Loopback port of the agent's Collab relay (`127.0.0.1`). |
 | `agent.ompBin` | `omp` | Path to the `omp` executable. Sessions the phone starts in the terminal run it. In VS Code, omp-manager runs the omp its `omp.executable` setting names. |
-| `agent.spawnIn` | `terminal` | Where sessions started from the phone open, unless the phone picks: `terminal` or `vscode`. See [Open new sessions in VS Code](#open-new-sessions-in-vs-code). |
+| `agent.spawnIn` | `terminal` | Where sessions started from the phone open, unless the phone picks: `terminal`, `vscode` or `background`. See [Open new sessions in VS Code](#open-new-sessions-in-vs-code). `background` runs omp with no window: see [Background sessions and chats](#background-sessions-and-chats). |
+| `agent.chat.dir` | `Chats` in the state dir | The folder every chat runs in. Its name is the heading the phone lists chats under. |
+| `agent.chat.model` | omp's default | The model **New chat** starts on, an omp model id such as `llama-swap/qwen3`. |
+| `agent.chat.tools` | `["web_search", "read"]` | The omp tools a chat may use. |
+| `agent.chat.memory` | `true` | Give chats omp's local long-term memory (Mnemopi) and its memory tools. |
+| `agent.chat.args` | `[]` | More `omp` arguments for every chat. |
 | `agent.hidePrompts` | `[]` | Regular expressions. A past session whose first prompt matches one is left out of Past sessions on the phone, also when it has a title. The prompt is matched on one line, at most 120 characters. A running session still shows in the session list. An entry that is not a regular expression is skipped. Use it for sessions a script starts with the same prompt each time, for example `["^Nightly check: "]`. |
 | `agent.devClient` | off | Local development client socket. Leave it unset. |
 
@@ -255,6 +260,39 @@ remote ones (SSH, WSL, containers). If no window takes the session within about
 registered, the phone can also pick Terminal or VS Code for a single session.
 `omp-remote doctor` warns when `agent.spawnIn` is `vscode` and the extension has
 not registered.
+
+### Background sessions and chats
+
+**Open in > Background (no window)** in New session starts omp without opening a
+terminal. Set `agent.spawnIn` to `"background"` to make it the default. Use it on
+a host nobody is logged in to, or to keep the screen as it is.
+
+- **Linux and macOS** need `tmux`. Each session is a detached tmux session named
+  `omp-…`: it keeps running when omp-remote restarts, and you can open it at the
+  desk with `tmux attach -t <name>` (`tmux ls` lists them). A Linux host with no
+  terminal emulator but with tmux starts every phone session this way.
+- **Windows** runs omp in a headless console that belongs to the omp-remote
+  process. These sessions end when omp-remote stops or restarts.
+
+**New chat** shows on the phone for a machine running this version. It starts a
+background session in `agent.chat.dir` on `agent.chat.model`, with a chat prompt
+instead of omp's coding prompt, no project rules, context files, skills or
+language servers, and only the tools in `agent.chat.tools`. Extensions installed
+in omp still load (the omp-remote bridge is one), and so do their tools. The
+prompt is `chat-prompt.md` in the state dir: edit it to change how chats behave.
+Continue a past chat from New session > Past sessions; a session started in the
+chat folder is always a chat.
+
+With `agent.chat.memory` on, chats use omp's local memory engine with one bank
+for every folder (`memory.backend: mnemopi`, `mnemopi.scoping: global`), passed
+to each chat as a config overlay, so omp's own config does not change. A chat
+recalls what earlier chats stored and can forget on request. To have coding
+sessions share that memory, turn the same two settings on in omp itself:
+
+```bash
+omp config set memory.backend mnemopi
+omp config set mnemopi.scoping global
+```
 
 ## Optional HTTPS
 

@@ -87,6 +87,7 @@ function phone(
     unlisted?: boolean;
     clock?: ManualClock;
     catalogs?: MachineCatalogs;
+    onSpawn?: ControlHandlers["onSpawn"];
   } = {},
 ) {
   const store = new AppStore(Date.now, options.catalogs);
@@ -110,7 +111,7 @@ function phone(
     onCompact: async () => true,
     onCloseSession: async () => true,
     onUpload: async () => "resource",
-    onSpawn: async () => true,
+    onSpawn: options.onSpawn ?? (async () => true),
     onCancelSpawn: () => {},
     onInteractionReply: async () => true,
     onRenameMachine: () => true,
@@ -1038,4 +1039,33 @@ test("once the rail's rows are in, a dialog opened on the first load shows witho
   const about = openSettingsPage(settings, "About");
   expect(about.querySelector("dl")).not.toBeNull();
   expect(about.querySelector("dl .hp-enter")).toBeNull();
+});
+
+test("New chat shows only for a machine whose agent offers chats, and asks that machine for one", async () => {
+  const asked: unknown[] = [];
+  const { store, pane } = phone(undefined, {
+    onSpawn: async (machineId, opts) => {
+      asked.push([machineId, opts]);
+      return true;
+    },
+  });
+  const footer = (): HTMLButtonElement[] => [
+    ...pane("list").querySelectorAll<HTMLButtonElement>(".rail-footer button"),
+  ];
+  const names = (): string[] =>
+    footer().map((node) => node.textContent?.trim() ?? "");
+  expect(names()).toEqual(["New session", "Usage", "Settings"]);
+
+  store.applyFrame("tower", { t: "replayStart", features: ["chat"] });
+  store.applyFrame("tower", { t: "sessions", sessions: [session("s1")] });
+  store.applyFrame("tower", { t: "replayEnd" });
+  flushSync();
+  await tick();
+  flushSync();
+  expect(names()).toEqual(["New chat", "New session", "Usage", "Settings"]);
+
+  footer()[0]?.click();
+  expect(asked).toEqual([
+    ["tower", { cwd: "Chats", approvalMode: "write", chat: true }],
+  ]);
 });

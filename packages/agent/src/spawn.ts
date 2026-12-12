@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 import {
@@ -52,6 +52,14 @@ export interface SpawnOptions {
    *  host-agent's PATH, or `null` when there is none (a headless server).
    *  Defaults to a PATH lookup; tests pass it. */
   posixTerminal?: string | null;
+  /** Linux/macOS only: the `tmux` a background spawn runs omp in, or `null`
+   *  when there is none. Defaults to a PATH lookup; tests pass it. */
+  tmux?: string | null;
+  /** More omp arguments from the host's own config (never from the phone),
+   *  after the ones the phone's choices make: a chat's `agent.chat.args`. */
+  extraArgs?: readonly string[];
+  /** Override the background launcher on win32 (tests only). */
+  launchHeld?: typeof launchHeld;
   /** The environment omp inherits, the host-agent's own by default. Tests
    *  pass one. */
   env?: NodeJS.ProcessEnv;
@@ -79,6 +87,7 @@ export interface SpawnOptions {
  *  (`vscode-new-window`); `terminal-fallback` is one no window took. */
 export type SpawnRoute =
   | "terminal"
+  | "background"
   | "vscode-window"
   | "vscode-new-window"
   | "terminal-fallback";
@@ -186,6 +195,82 @@ export function spawnArgs(
   if (opts.thinkingLevel) args.push("--thinking", opts.thinkingLevel);
   if (opts.approvalMode) args.push("--approval-mode", opts.approvalMode);
   return args;
+}
+
+/** The size a background session's terminal starts at: nobody looks at it,
+ *  but omp's TUI lays out against it. */
+const BACKGROUND_COLUMNS = 160;
+const BACKGROUND_ROWS = 48;
+
+/** The variables a tmux launch hands to omp by name. A tmux server that is
+ *  already running gives a new session its own environment, not the
+ *  launcher's, so the agent's `OMP_REMOTE_*` (the spawn id, the IPC path, the
+ *  Collab mode) would be lost. */
+function remoteEnv(env: NodeJS.ProcessEnv): string[] {
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(env))
+    if (key.startsWith("OMP_REMOTE_") && value !== undefined)
+      out.push(`${key}=${value}`);
+  return out.sort();
+}
+
+/**
+ * Build the OS command that runs `omp` as an interactive TUI with no window,
+ * for a host nobody is logged in to. Pure, like {@link terminalCommand}.
+ *
+ * win32: `conhost.exe --headless -- <omp> <args>`, a console without a
+ * window. conhost speaks the terminal's side on its own stdin and stdout, so
+ * {@link launchHeld} keeps both open; the session ends with the host-agent.
+ * The arguments are held to the same rules as a terminal launch.
+ *
+ * Elsewhere: a detached tmux session (`tmux new-session -d`), which outlives
+ * the host-agent and can be opened at the desk with `tmux attach -t <name>`.
+ * omp is started through `env`, which both passes the agent's `OMP_REMOTE_*`
+ * variables and makes the command more than one word, so tmux runs it as it
+ * is instead of handing one string to a shell.
+ */
+export function backgroundCommand(
+  platform: NodeJS.Platform,
+  ompBin: string,
+  ompArgs: readonly string[],
+  cwd: string,
+  opts: { tmux: string | null; name: string; env: NodeJS.ProcessEnv },
+): TerminalCommand {
+  if (platform === "win32") {
+    // The checks only; the launcher differs.
+    terminalCommand(platform, ompBin, ompArgs, cwd, null);
+    return { command: CONHOST, args: ["--headless", "--", ompBin, ...ompArgs] };
+  }
+  if (opts.tmux === null) throw new SpawnFailure("no-terminal", NO_TMUX);
+  return {
+    command: opts.tmux,
+    args: [
+      "new-session",
+      "-d",
+      "-s",
+      opts.name,
+      "-x",
+      String(BACKGROUND_COLUMNS),
+      "-y",
+      String(BACKGROUND_ROWS),
+      "-c",
+      cwd,
+      "--",
+      "env",
+      ...remoteEnv(opts.env),
+      ompBin,
+      ...ompArgs,
+    ],
+  };
+}
+
+/** A tmux session name for a background spawn: tmux refuses `.` and `:`. */
+export function backgroundName(
+  spawnId: string | undefined,
+  now: number,
+): string {
+  const tail = (spawnId ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 8);
+  return `omp-${now.toString(36)}${tail.length > 0 ? `-${tail}` : ""}`;
 }
 
 /**
@@ -332,6 +417,57 @@ export function launchDetached(
   return promise;
 }
 
+/** The win32 background consoles this host-agent holds open, so their pipes
+ *  live as long as it does. */
+const held = new Set<ChildProcess>();
+
+/**
+ * Start a background console and keep it: its stdin stays open and its output
+ * is read and dropped, because a headless conhost stops when either pipe
+ * closes or fills. Resolves and rejects as {@link launchDetached} does. The
+ * child is not detached: it ends with the host-agent.
+ */
+export function launchHeld(
+  { command, args }: TerminalCommand,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Promise<SpawnHandle> {
+  const { promise, resolve, reject } = Promise.withResolvers<SpawnHandle>();
+  const child = spawn(command, args, {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+    env,
+  });
+  child.on("error", reject);
+  child.once("exit", () => held.delete(child));
+  child.once("spawn", () => {
+    const pid = child.pid;
+    if (typeof pid !== "number") {
+      reject(new Error("spawn produced no pid"));
+      return;
+    }
+    held.add(child);
+    child.stdout.resume();
+    child.stderr.resume();
+    // The agent's own exit must not wait for a session.
+    child.unref();
+    resolve({ pid, kill: () => child.kill() });
+  });
+  return promise;
+}
+
+/**
+ * Whether this host can run a background spawn: always on win32 (conhost
+ * ships with Windows), elsewhere when tmux is on the host-agent's PATH.
+ */
+export function backgroundAvailable(
+  platform: NodeJS.Platform = process.platform,
+  tmux: string | null = Bun.which("tmux"),
+): boolean {
+  return platform === "win32" || tmux !== null;
+}
+
 /**
  * The omp executable a spawn launches, or null when it is missing. With no
  * shell in the win32 launch, omp is found here on the host-agent's PATH
@@ -385,6 +521,8 @@ export async function resumeHeld(
 
 const NO_TERMINAL =
   "spawn: this host has no x-terminal-emulator to open omp in";
+const NO_TMUX =
+  "spawn: a background session needs tmux on this host (install tmux)";
 
 /**
  * Launch omp for a phone `spawn` frame, in the terminal or, for `openIn:
@@ -422,7 +560,18 @@ export async function spawnSession(opts: SpawnOptions): Promise<SpawnResult> {
     (opts.posixTerminal === undefined
       ? Bun.which("x-terminal-emulator")
       : opts.posixTerminal) === null;
-  if (noTerminal && !vscode) throw new SpawnFailure("no-terminal", NO_TERMINAL);
+  const tmux =
+    platform === "win32"
+      ? null
+      : opts.tmux === undefined
+        ? Bun.which("tmux")
+        : opts.tmux;
+  // A host with no terminal still starts a session when it has tmux: the
+  // phone asked for a session, and a headless host has no other way.
+  const background =
+    opts.openIn === "background" || (noTerminal && !vscode && tmux !== null);
+  if (noTerminal && !vscode && !background)
+    throw new SpawnFailure("no-terminal", NO_TERMINAL);
   // A resume on omp 18.10.3+ restores: omp resumes the session, then goes on
   // with the turn (and the subagents) a crashed or killed process left
   // unfinished. After a normal exit there is nothing to go on with, and it is
@@ -433,7 +582,10 @@ export async function spawnSession(opts: SpawnOptions): Promise<SpawnResult> {
       await (opts.readVersion ?? ompVersion)(ompBin).catch(() => ""),
       RESTORE_MIN_OMP,
     );
-  const ompArgs = spawnArgs({ ...opts, restore });
+  const ompArgs = [
+    ...spawnArgs({ ...opts, restore }),
+    ...(opts.extraArgs ?? []),
+  ];
   const env = opts.spawnId
     ? { ...inherited, OMP_REMOTE_SPAWN_ID: opts.spawnId }
     : inherited;
@@ -456,6 +608,18 @@ export async function spawnSession(opts: SpawnOptions): Promise<SpawnResult> {
     windowsTerminal,
   );
   const launch = opts.launch ?? launchDetached;
+  if (background) {
+    const command = backgroundCommand(platform, ompBin, ompArgs, opts.cwd, {
+      tmux,
+      name: backgroundName(opts.spawnId, (opts.now ?? Date.now)()),
+      env,
+    });
+    // win32 holds the console's pipes; tmux detaches by itself.
+    if (platform === "win32")
+      await (opts.launchHeld ?? launchHeld)(command, opts.cwd, env);
+    else await launch(command, opts.cwd, env);
+    return { route: "background" };
+  }
   // On win32 the launched process is wt.exe, which hands the tab to the
   // running Windows Terminal and exits, or conhost, which hosts omp's console.
   const terminal = async () => {

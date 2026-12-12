@@ -8,6 +8,8 @@ import {
   type SpawnOptions,
   type TerminalCommand,
   assertSpawnCwd,
+  backgroundCommand,
+  backgroundName,
   launchDetached,
   resumeHeld,
   spawnArgs,
@@ -443,7 +445,13 @@ test("spawnSession names why it launched nothing: a bad folder, or no terminal",
     "bad-cwd",
   );
   expect(
-    await code({ cwd: "/", platform: "linux", posixTerminal: null, launch }),
+    await code({
+      cwd: "/",
+      platform: "linux",
+      posixTerminal: null,
+      tmux: null,
+      launch,
+    }),
   ).toBe("no-terminal");
   expect(launched).toEqual([]);
 });
@@ -533,4 +541,149 @@ test("a launcher that cannot start rejects instead of crashing the agent", async
       process.env,
     ),
   ).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("a background session on Linux is a detached tmux session that carries the agent's variables", () => {
+  expect(
+    backgroundCommand("linux", "omp", ["--model", "local/qwen"], "/srv/app", {
+      tmux: "/usr/bin/tmux",
+      name: "omp-abc",
+      env: { OMP_REMOTE_SPAWN_ID: "n1", OMP_REMOTE_MODE: "collab", HOME: "/h" },
+    }),
+  ).toEqual({
+    command: "/usr/bin/tmux",
+    args: [
+      "new-session",
+      "-d",
+      "-s",
+      "omp-abc",
+      "-x",
+      "160",
+      "-y",
+      "48",
+      "-c",
+      "/srv/app",
+      "--",
+      "env",
+      "OMP_REMOTE_MODE=collab",
+      "OMP_REMOTE_SPAWN_ID=n1",
+      "omp",
+      "--model",
+      "local/qwen",
+    ],
+  });
+});
+
+test("a background session on Windows is a headless console, held to the terminal's argument rules", () => {
+  const omp = "C:\\tools\\omp.exe";
+  const made = backgroundCommand("win32", omp, ["--thinking", "low"], "C:\\p", {
+    tmux: null,
+    name: "omp-abc",
+    env: {},
+  });
+  expect(made.command.toLowerCase().endsWith("conhost.exe")).toBe(true);
+  expect(made.args).toEqual(["--headless", "--", omp, "--thinking", "low"]);
+  expect(() =>
+    backgroundCommand("win32", omp, ["a&b"], "C:\\p", {
+      tmux: null,
+      name: "omp-abc",
+      env: {},
+    }),
+  ).toThrow();
+});
+
+test("a background name is safe for tmux and tells two spawns apart", () => {
+  expect(backgroundName("ab.c:d-ef12345", 36)).toBe("omp-10-abcdef12");
+  expect(backgroundName(undefined, 36)).toBe("omp-10");
+});
+
+test("spawnSession runs a background spawn in tmux, and a host without tmux says so", async () => {
+  const { launched, launch } = recordingLauncher();
+  const result = await spawnSession({
+    cwd: "/",
+    platform: "linux",
+    posixTerminal: null,
+    tmux: "/usr/bin/tmux",
+    openIn: "background",
+    approvalMode: "write",
+    extraArgs: ["--no-lsp"],
+    spawnId: "nonce-9",
+    env: {},
+    now: () => 36,
+    launch,
+  });
+  expect(result).toEqual({ route: "background" });
+  expect(launched.map(({ command }) => command)).toEqual([
+    {
+      command: "/usr/bin/tmux",
+      args: [
+        "new-session",
+        "-d",
+        "-s",
+        "omp-10-nonce9",
+        "-x",
+        "160",
+        "-y",
+        "48",
+        "-c",
+        "/",
+        "--",
+        "env",
+        "OMP_REMOTE_SPAWN_ID=nonce-9",
+        "omp",
+        "--approval-mode",
+        "write",
+        "--no-lsp",
+      ],
+    },
+  ]);
+  await expect(
+    spawnSession({
+      cwd: "/",
+      platform: "linux",
+      posixTerminal: "/usr/bin/x-terminal-emulator",
+      tmux: null,
+      openIn: "background",
+      launch,
+    }),
+  ).rejects.toThrow("tmux");
+});
+
+test("a Linux host with no terminal but tmux starts a terminal spawn in the background", async () => {
+  const { launched, launch } = recordingLauncher();
+  const result = await spawnSession({
+    cwd: "/",
+    platform: "linux",
+    posixTerminal: null,
+    tmux: "/usr/bin/tmux",
+    env: {},
+    launch,
+  });
+  expect(result).toEqual({ route: "background" });
+  expect(launched).toHaveLength(1);
+});
+
+test("a win32 background spawn goes to the held launcher, not the detached one", async () => {
+  const { launched, launch } = recordingLauncher();
+  const heldCalls: string[][] = [];
+  const result = await spawnSession({
+    cwd: process.platform === "win32" ? process.cwd() : "/",
+    platform: process.platform === "win32" ? "win32" : "linux",
+    posixTerminal: null,
+    tmux: process.platform === "win32" ? null : "/usr/bin/tmux",
+    ompBin: process.platform === "win32" ? process.execPath : "omp",
+    openIn: "background",
+    env: {},
+    readVersion: async () => "19.0.0",
+    launch,
+    launchHeld: async (command) => {
+      heldCalls.push(command.args);
+      return { pid: 1, kill: () => {} };
+    },
+  });
+  expect(result).toEqual({ route: "background" });
+  if (process.platform === "win32") {
+    expect(launched).toEqual([]);
+    expect(heldCalls[0]?.slice(0, 2)).toEqual(["--headless", "--"]);
+  } else expect(heldCalls).toEqual([]);
 });

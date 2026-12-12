@@ -22,6 +22,10 @@ export interface SpawnOptions {
   /** Plan mode, or a goal, for a new session to start in. Set only for a
    *  machine whose agent lists the `spawnStart` feature; never with `resume`. */
   start?: SpawnStart;
+  /** New chat: the host opens it in its own chat folder and ignores `cwd`,
+   *  which only names the start on the waiting screen. Set only for a machine
+   *  whose agent lists the `chat` feature; never with `resume`. */
+  chat?: true;
 }
 
 /** How a new session starts (`SpawnFrame.start`). */
@@ -52,6 +56,7 @@ export function spawnFrame(
   } else {
     if (opts.model !== undefined) frame.model = opts.model;
     if (opts.start !== undefined) frame.start = opts.start;
+    if (opts.chat) frame.chat = true;
   }
   return frame;
 }

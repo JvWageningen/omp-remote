@@ -42,6 +42,7 @@ import {
 import { type IpcConn, IpcServer } from "@omp-remote/protocol/ipc";
 import type { Server, ServerWebSocket } from "bun";
 import type { AgentBuild } from "./build";
+import { samePath } from "./chat";
 import { ControlIds } from "./control-ids";
 import { DeskSeen, type DeskWait } from "./desk-seen";
 import { type AgentDiagnosticSink, noAgentDiagnostic } from "./diagnostics";
@@ -158,6 +159,8 @@ const LIST_HOLD_MS = 5_000;
 /** What this agent supports beyond the original protocol (`replayStart`):
  *  `agentChat` is a phone's message to one subagent of a Collab session. */
 const FEATURES = ["spawnStart", "agents", "todos", "agentChat"];
+/** Listed after {@link FEATURES} by an agent set up for chats (`cfg.chat`). */
+const CHAT_FEATURE = "chat";
 
 /** The loopback dev client: a WebSocket on 127.0.0.1 for local tools and the
  *  localhost web build, carrying the same unsealed feed and controls. */
@@ -207,6 +210,17 @@ export interface AgentConfig {
   /** Where a phone spawn opens omp when the phone does not say
    *  (`agent.spawnIn`); the terminal by default. */
   spawnIn?: SpawnTarget;
+  /** Chats (`agent.chat`): the folder they run in, the model they start on
+   *  and `prepare`, which makes the folder and answers the omp arguments of
+   *  a chat. Absent, the agent offers no chat. */
+  chat?: {
+    dir: string;
+    model?: string;
+    prepare: () => Promise<{ cwd: string; extraArgs: string[] }>;
+  };
+  /** Whether this host can run a session with no window (the `background`
+   *  spawn target, `backgroundAvailable` in spawn.ts); not offered by default. */
+  background?: boolean;
   /** The omp a phone spawn launches in the terminal and asks `omp session
    *  lease` before a resume (`agent.ompBin`); `omp` on PATH by default. A VS
    *  Code spawn runs the omp that omp-manager is set to use. */
@@ -455,6 +469,7 @@ export class AgentService {
   readonly #agentDir: string;
   readonly #hidePrompts: readonly RegExp[];
   readonly #spawnIn: SpawnTarget;
+  readonly #background: boolean;
   readonly #resumeHeld: (sessionId: string) => Promise<boolean>;
   readonly #diagnostic: AgentDiagnosticSink;
   readonly #notifyPolicy: NotifyPolicy;
@@ -470,6 +485,7 @@ export class AgentService {
     this.#agentDir = cfg.agentDir ?? ompAgentDir();
     this.#hidePrompts = hidePromptPatterns(cfg.hidePrompts ?? []);
     this.#spawnIn = cfg.spawnIn ?? "terminal";
+    this.#background = cfg.background ?? false;
     this.#resumeHeld =
       cfg.resumeHeld ??
       ((sessionId) => resumeHeld(sessionId, { ompBin: cfg.ompBin }));
@@ -1017,10 +1033,14 @@ export class AgentService {
         t: "replayStart",
         ...this.#cfg.build,
         controlAcks: true,
-        features: FEATURES,
+        features: this.#cfg.chat ? [...FEATURES, CHAT_FEATURE] : FEATURES,
         spawnTargets: {
           default: this.#spawnIn,
-          available: vscode ? ["terminal", "vscode"] : ["terminal"],
+          available: [
+            "terminal",
+            ...(vscode ? (["vscode"] as const) : []),
+            ...(this.#background ? (["background"] as const) : []),
+          ],
         },
       },
       this.snapshot(),
@@ -1302,16 +1322,31 @@ export class AgentService {
           return { outcome: "refused", code };
         }
       }
+      // A chat runs in the host's chat folder, with no window, on the chat
+      // model and with the chat's omp arguments. A session resumed in that
+      // folder is a chat too, so it comes back with the same prompt and tools.
+      const chatCfg = this.#cfg.chat;
+      const chat =
+        chatCfg !== undefined &&
+        (frame.chat === true || samePath(frame.cwd, chatCfg.dir))
+          ? await chatCfg.prepare()
+          : undefined;
+      if (frame.chat === true && chat === undefined)
+        throw new SpawnFailure(
+          "spawn-failed",
+          "spawn: this host is not set up for chats",
+        );
       const spawned = await this.#spawn({
-        cwd: frame.cwd,
-        model: frame.model,
+        cwd: chat?.cwd ?? frame.cwd,
+        model: frame.model ?? (chat ? chatCfg?.model : undefined),
         thinkingLevel: frame.thinkingLevel,
         approvalMode: frame.approvalMode,
         spawnId: frame.spawnId,
         resume: frame.resume,
-        openIn: frame.openIn ?? this.#spawnIn,
+        openIn: chat ? "background" : (frame.openIn ?? this.#spawnIn),
         agentDir: this.#agentDir,
         ompBin: this.#cfg.ompBin,
+        ...(chat ? { extraArgs: chat.extraArgs } : {}),
       });
       return { outcome: "launched", ...spawned };
     })()

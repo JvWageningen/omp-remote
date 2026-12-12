@@ -7,6 +7,8 @@ All notable changes to omp-remote are documented here. The format follows
 
 ### Added
 
+- **New chat** on the phone: a chat with a model on your machine, in its own chat folder, with a chat prompt, web search and reading as its only built-in tools, and omp's local long-term memory shared by every chat. New `config.json` settings under `agent.chat` (`dir`, `model`, `tools`, `memory`, `args`). Deploy: host-agents and the web app.
+- **Open in > Background (no window)** in New session, and `agent.spawnIn: "background"`: omp starts in a detached tmux session (Linux, macOS) or a headless console (Windows) instead of a terminal window. A Linux host with tmux and no terminal emulator now starts phone sessions this way instead of refusing them. Deploy: host-agents and the web app.
 - New `config.json` setting `agent.hidePrompts`: regular expressions for past sessions to leave out of Past sessions on the phone, matched against each session's first prompt, also when the session has a title. Use it for sessions a script starts with the same prompt each time. A running session still shows in the session list, and a hidden one can still be continued. It is empty by default, so the list does not change until you set it. Deploy: host-agents.
 
 ## [0.5.2] - 2026-12-07

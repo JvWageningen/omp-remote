@@ -42,6 +42,7 @@ export const APPROVAL_CHOICES: readonly NativeSelectItem<ApprovalMode>[] =
 export const SPAWN_TARGET_LABELS: Record<SpawnTarget, string> = {
   terminal: "Terminal",
   vscode: "VS Code",
+  background: "Background (no window)",
 };
 
 /** Open in's choices: every target, those the machine cannot open in off. */
