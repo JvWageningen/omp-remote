@@ -70,6 +70,8 @@ export async function startServer(cfg: Config): Promise<RunningServer> {
     port: server.listen.port,
     hostname: server.listen.host,
     trustProxy: server.trustProxy,
+    localMachineId: cfg.machineId,
+    wakeUrl: server.wakeUrl,
     machines: await MachineStore.load(secretPaths.machines),
     auth,
     push,

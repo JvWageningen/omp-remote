@@ -29,6 +29,12 @@ const serverShape = z.strictObject({
   collabRelay: z.boolean().optional(),
   pushSubject: z.string().optional(),
   /**
+   * A LAN or tailnet URL that wakes this machine when it sleeps (a
+   * Wake-on-LAN relay, e.g. a router's CGI); paired phones then offer a wake
+   * button for an offline machine. Leave it out when nothing can wake it.
+   */
+  wakeUrl: z.url().optional(),
+  /**
    * A loopback peer is a reverse proxy that sets `X-Real-IP` to its client
    * (nginx; Caddy with `header_up X-Real-IP {remote_host}`), which the
    * per-client limits then key on. Off by default: headers are ignored.
@@ -47,6 +53,7 @@ export const ServerSection = serverShape.transform((v) => ({
   rememberTtlSec: v.rememberTtlSec ?? 2_592_000,
   collabRelay: v.collabRelay ?? false,
   pushSubject: v.pushSubject ?? "mailto:omp-remote@localhost",
+  wakeUrl: v.wakeUrl,
   trustProxy: v.trustProxy ?? false,
 }));
 

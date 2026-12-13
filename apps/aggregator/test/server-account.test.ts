@@ -76,6 +76,8 @@ async function startGated(
     now?: () => number;
     machines?: MachineStore;
     clientRecheckMs?: number;
+    localMachineId?: string;
+    wakeUrl?: string;
   } = {},
 ): Promise<Gated> {
   let paths = opts.paths;
@@ -94,6 +96,8 @@ async function startGated(
   const store = await CredentialStore.load(storePath);
   server = new AggregatorServer({
     machines: opts.machines ?? machines,
+    localMachineId: opts.localMachineId,
+    wakeUrl: opts.wakeUrl,
     port: 0,
     auth: new WebAuthnGate({ ...CFG, passwordPath }, store, opts.now),
     clientRecheckMs: opts.clientRecheckMs,
@@ -355,6 +359,32 @@ async function openAgent(
   expect(await ping(ws)).toBe("pong");
   return ws;
 }
+
+test("the account machine list carries the wake URL on the machine the server runs on, and on no other", async () => {
+  const store = await tempMachineStore();
+  await store.issue("m1", 1_000);
+  await store.issue("m2", 2_000);
+  const g = await startGated({
+    machines: store,
+    localMachineId: "m2",
+    wakeUrl: "http://192.168.1.1:9009/cgi-bin/wake",
+  });
+  const token = await signIn(g);
+
+  const listed = await call(g, "GET", MACHINES, { token });
+  expect(listed.status).toBe(200);
+  expect(await listed.json()).toEqual({
+    machines: [
+      { machineId: "m1", joinedAt: 1_000, online: false },
+      {
+        machineId: "m2",
+        joinedAt: 2_000,
+        online: false,
+        wakeUrl: "http://192.168.1.1:9009/cgi-bin/wake",
+      },
+    ],
+  });
+});
 
 test("the owner lists the machines with who is online; a revoke behind the password closes the machine and refuses its token", async () => {
   const store = await tempMachineStore();

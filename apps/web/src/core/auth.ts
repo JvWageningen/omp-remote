@@ -7,6 +7,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { z } from "zod";
+import { saveWakeUrls } from "./wake-urls";
 
 /**
  * Dependencies of the passkey flows, injected so the flows are testable without a
@@ -159,6 +160,11 @@ const MachineEntry = z.object({
   lastSeenAt: z.number().optional(),
   /** Connected to the relay right now. */
   online: z.boolean(),
+  /**
+   * The LAN or tailnet URL that wakes this machine, when the machine publishes
+   * one; kept on this device so an offline machine can still be woken.
+   */
+  wakeUrl: z.string().optional(),
 });
 export type RelayMachine = z.infer<typeof MachineEntry>;
 const MachineList = z.object({ machines: z.array(MachineEntry) });
@@ -294,9 +300,13 @@ export async function listMachines(
   deps: AuthDeps,
   token: string,
 ): Promise<RelayMachine[]> {
-  return MachineList.parse(
+  const machines = MachineList.parse(
     await accountGet(deps, "/auth/account/machines", token),
   ).machines;
+  // Remembered per machine: an offline host is woken from what this browser
+  // saw while it was still reachable.
+  saveWakeUrls(machines);
+  return machines;
 }
 
 /** The one account change a fresh check is minted for. */

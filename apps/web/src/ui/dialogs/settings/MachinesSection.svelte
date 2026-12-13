@@ -9,6 +9,7 @@
   import { flushSync } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap } from "svelte/reactivity";
+  import { loadWakeUrl } from "../../../core/wake-urls";
   import { timeFormatReader } from "../../date-time";
   import type { WorkspaceContext } from "../workspace-context";
   import MachineRow, { type MachineEntry, type RowStep } from "./MachineRow.svelte";
@@ -39,6 +40,7 @@
     const place = (machineId: string, label: string, sessions?: string): void => {
       placed.add(machineId);
       const lastSeen = sessions === undefined ? handlers.machineLastSeen?.(machineId) : undefined;
+      const wakeUrl = loadWakeUrl(machineId);
       out.push({
         machineId,
         label,
@@ -50,6 +52,7 @@
               ? "Not seen online on this device yet"
               : "Last seen ",
         ...(lastSeen === undefined ? {} : { lastSeen }),
+        ...(wakeUrl === undefined ? {} : { wakeUrl }),
       });
     };
     for (const machine of ctx.tree) {
@@ -72,6 +75,8 @@
 
   /** Each row's open step, by machineId; a row at rest has none. */
   const steps = new SvelteMap<string, RowStep>();
+  /** Machines a wake request was sent to, while we wait for them to answer. */
+  const waking = new SvelteMap<string, boolean>();
   /** What the last rename, away time or forget did. */
   let status = $state("");
   let code = $state("");
@@ -113,6 +118,20 @@
         ? `${machine.label} pushes whenever a session needs you.`
         : `${machine.label} pushes once it has had no keyboard or mouse input for ${choice.label}.`,
     );
+  }
+
+  /**
+   * Sends an offline machine's wake URL (no-cors: the relay answers without CORS
+   * headers, and the packet is the point, not the reply), then waits a while for
+   * the machine to show up online again on its own.
+   */
+  function wake(machine: MachineEntry): void {
+    const wakeUrl = loadWakeUrl(machine.machineId);
+    if (wakeUrl === undefined) return;
+    waking.set(machine.machineId, true);
+    status = `Wake request sent to ${machine.label}; waiting for it to answer…`;
+    fetch(wakeUrl, { mode: "no-cors", cache: "no-store" }).catch(() => {});
+    setTimeout(() => waking.set(machine.machineId, false), 30_000);
   }
 
   /** Forgets a machine whose question is open: true once forgotten, false when that failed. */
@@ -192,10 +211,13 @@
         step={steps.get(machine.machineId)}
         canForget={ctx.handlers.onForgetMachine !== undefined}
         awaySec={ctx.handlers.notifyAway?.awaySec(machine.machineId)}
+        wakeUrl={loadWakeUrl(machine.machineId)}
+        waking={waking.get(machine.machineId) === true}
         onstep={(step) => setStep(machine.machineId, step)}
         onrename={(name) => rename(machine.machineId, name)}
         onforget={() => forget(machine)}
         onaway={(choice) => setAway(machine, choice)}
+        onwake={() => wake(machine)}
       />
     {/each}
   </ul>

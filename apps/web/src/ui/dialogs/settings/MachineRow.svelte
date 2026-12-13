@@ -49,15 +49,34 @@
     canForget: boolean;
     /** The away time saved for this machine; undefined without push to wait for. */
     awaySec: number | undefined;
+    /** The LAN or tailnet URL that wakes this machine, when one is remembered. */
+    wakeUrl?: string;
+    /** A wake request is in flight or waiting for the machine to answer. */
+    waking?: boolean;
     /** Opens a step, or folds the open one back to rest. */
     onstep(step: "rename" | "confirm" | undefined): void;
     onrename(name: string): void;
     /** Forgets the machine: true once forgotten, false when that failed, undefined when not asked. */
     onforget(): Promise<boolean | undefined>;
     onaway(choice: NativeSelectItem): void;
+    /** Sends the machine's wake URL over the LAN. */
+    onwake(): void;
   }
 
-  let { machine, timeFormat, step, canForget, awaySec, onstep, onrename, onforget, onaway }: Props = $props();
+  let {
+    machine,
+    timeFormat,
+    step,
+    canForget,
+    awaySec,
+    wakeUrl,
+    waking,
+    onstep,
+    onrename,
+    onforget,
+    onaway,
+    onwake,
+  }: Props = $props();
 
   const uid = $props.id();
   const busy = $derived(step === "forgetting");
@@ -147,6 +166,15 @@
     </div>
     {#if step === undefined}
       <div class="actions">
+        {#if !machine.online && wakeUrl !== undefined}
+          <Button
+            aria-label="Wake {machine.label} over the LAN"
+            disabled={waking === true}
+            onclick={onwake}
+          >
+            {waking === true ? "Wake sent — waiting…" : "Wake via LAN"}
+          </Button>
+        {/if}
         <Button bind:ref={renameButton} aria-label="Rename {machine.label}" onclick={startRename}>
           Rename
         </Button>

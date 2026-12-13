@@ -7,6 +7,7 @@ All notable changes to omp-remote are documented here. The format follows
 
 ### Added
 
+- **Wake via LAN.** A machine can publish the URL that wakes it (`server.wakeUrl` in `config.json`, e.g. a router's Wake-on-LAN relay); Settings > Machines then offers an offline machine's wake button, and the phone remembers the URL, so the button survives the machine going to sleep. Deploy: host-agents and the web app.
 - **Local and remote chats.** New chat asks for a kind, a machine and a model, and suggests a machine that is online. A local chat is also saved on the phone (Local chats in the session list, readable with every machine off) and can be continued on its own machine or, with the conversation so far, on another. A remote chat is saved on the machine only. Deploy: host-agents, the bridge and the web app.
 - **Phone memory.** Facts a model stores during a local chat are also kept on the phone and handed to the machine with every local chat, so what one machine learned is known on the next. Settings > Memory lists and deletes them. Deploy: host-agents, the bridge and the web app.
 - **New chat** on the phone: a chat with a model on your machine, in its own chat folder, with a chat prompt, web search and reading as its only built-in tools, and omp's local long-term memory shared by every chat. New `config.json` settings under `agent.chat` (`dir`, `model`, `tools`, `memory`, `args`). Deploy: host-agents and the web app.

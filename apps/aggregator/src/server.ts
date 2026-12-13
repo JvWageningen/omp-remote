@@ -37,6 +37,16 @@ export interface AggregatorConfig {
    * machineId's route. Pairing issues the token; the owner can revoke it.
    */
   machines: MachineStore;
+  /**
+   * This machine's own id, when the server runs on it: its entry in the
+   * account machine list then carries `wakeUrl`.
+   */
+  localMachineId?: string;
+  /**
+   * A LAN or tailnet URL that wakes this machine (a Wake-on-LAN relay),
+   * offered to paired phones so a sleeping machine can be woken.
+   */
+  wakeUrl?: string;
   /** TCP port to bind; `0` picks a free port (read back via `boundPort`). */
   port: number;
   /** Bind address; defaults to loopback (the nginx upstream on the aggregator server). */
@@ -174,6 +184,8 @@ interface MachineView {
   lastSeenAt?: number;
   /** Whether its agent is registered on the router right now. */
   online: boolean;
+  /** The wake URL, on the machine this server runs on and one is configured. */
+  wakeUrl?: string;
 }
 
 /** The machine registry, as the account routes see it. */
@@ -663,6 +675,10 @@ export class AggregatorServer {
         machineId: m.machineId,
         joinedAt: m.joinedAt,
         ...(m.lastSeenAt === undefined ? {} : { lastSeenAt: m.lastSeenAt }),
+        ...(m.machineId === this.#cfg.localMachineId &&
+        this.#cfg.wakeUrl !== undefined
+          ? { wakeUrl: this.#cfg.wakeUrl }
+          : {}),
         online: online.has(m.machineId),
       }))
       .sort((a, b) => (a.machineId < b.machineId ? -1 : 1));
