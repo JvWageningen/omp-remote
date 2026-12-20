@@ -454,6 +454,7 @@ test("a host with no terminal still opens in VS Code, and fails only when it mus
   const opened = await spawnSession(
     vscodeSpawn(root, {
       posixTerminal: null,
+      tmux: null,
       launch,
       ...fakeClock(windows.tick),
     }),
@@ -462,6 +463,7 @@ test("a host with no terminal still opens in VS Code, and fails only when it mus
   const failure = await spawnSession(
     vscodeSpawn(root, {
       posixTerminal: null,
+      tmux: null,
       launch,
       ...fakeClock(() => {}),
     }),
@@ -475,7 +477,12 @@ test("a host with no terminal still opens in VS Code, and fails only when it mus
   // The terminal route refuses at once, as before.
   await expect(
     spawnSession(
-      vscodeSpawn(root, { openIn: "terminal", posixTerminal: null, launch }),
+      vscodeSpawn(root, {
+        openIn: "terminal",
+        posixTerminal: null,
+        tmux: null,
+        launch,
+      }),
     ),
   ).rejects.toThrow(SpawnFailure);
 });
