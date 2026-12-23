@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { capabilities } from "../../../core/capabilities";
   import type { PushState } from "../../../core/push-subscribe";
   import type { Choice } from "./PreferenceSelect.svelte";
 
@@ -11,10 +12,16 @@
   ];
 
   /** The line under the switch: what push really does on this device now. */
-  function describeState(state: PushState, enabled: boolean): string {
+  function describeState(
+    state: PushState,
+    enabled: boolean,
+    secure: boolean,
+  ): string {
     switch (state.status) {
       case "unsupported":
-        return "This browser can't get push notifications here. On iPhone or iPad, add OMP Remote to your Home Screen and open it from there.";
+        return secure
+          ? "This browser can't get push notifications here. On iPhone or iPad, add OMP Remote to your Home Screen and open it from there."
+          : "Push notifications need HTTPS (or localhost): browsers only allow service workers and push on a secure page. Open OMP Remote over HTTPS, or behind a TLS reverse proxy, to turn this on.";
       case "blocked":
         return `Notifications are blocked for OMP Remote. Allow them in this site's browser settings, or in your phone's settings for the installed app, then ${enabled ? "choose Try again" : "turn push notifications on"}.`;
       case "turning-on":
@@ -60,6 +67,8 @@
 
   let { push, schedule, now }: Props = $props();
 
+  const secure = capabilities().secure;
+
   const trackPush = $derived(tracker(push));
   const trackPreferences = $derived(tracker(push.preferences));
   /** A tap here turned push on or tried again: its progress is the user's own. */
@@ -87,9 +96,9 @@
       retry: enabled && (state.status === "failed" || state.status === "blocked"),
       description: signingIn
         ? signInLine.current
-          ? describeState({ status: "turning-on" }, enabled)
+          ? describeState({ status: "turning-on" }, enabled, secure)
           : ""
-        : describeState(state, enabled),
+        : describeState(state, enabled, secure),
       quietWhileOpen: preferences.quietWhileOpen,
       notifyDetail: preferences.notifyDetail,
     };

@@ -103,7 +103,7 @@ test("on open the client attaches and says a sealed hello per machine; the agent
   }
 });
 
-test("two acks from the same agent epoch on one socket pull one sync, not two full replays", async () => {
+test("two acks from the same agent epoch on one socket re-sync until a replay lands", async () => {
   const { phone, agent } = await pair();
   const store = new AppStore();
   const sock = new FakeSocket();
@@ -120,10 +120,14 @@ test("two acks from the same agent epoch on one socket pull one sync, not two fu
   sock.deliver(m1.seal({ t: "sessions", sessions: [meta] }));
   expect(sealedLines(sock)).toHaveLength(2);
 
-  // The agent acks both hellos; the channel accepts both, yet one sync goes out.
+  // The agent acks both hellos; neither sync's replay has landed, so each
+  // ack pulls a sync rather than trusting a frame the socket may have lost.
   m1.connect(sock);
   m1.relay();
-  expect(m1.frames).toEqual([{ t: "sync", id: expect.any(String) }]);
+  expect(m1.frames).toEqual([
+    { t: "sync", id: expect.any(String) },
+    { t: "sync", id: expect.any(String) },
+  ]);
 });
 
 test("a sealed snapshot for a machine populates its tree; foreign lines drop", async () => {

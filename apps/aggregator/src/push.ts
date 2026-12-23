@@ -105,10 +105,21 @@ export class PushService {
     const now = this.#now();
     const payload =
       notice === undefined ? undefined : new TextEncoder().encode(notice);
-    for (const sub of [...this.#store.list()]) {
-      if (epoch !== undefined && sub.ep !== undefined && sub.ep !== epoch)
-        continue;
-      if (device !== undefined && sub.device !== device) continue;
+    const targets = [...this.#store.list()].filter(
+      (sub) =>
+        (epoch === undefined || sub.ep === undefined || sub.ep === epoch) &&
+        (device === undefined || sub.device === device),
+    );
+    if (targets.length === 0) {
+      // The agent already logged the attention as sent; without this the
+      // enrolment gap (a phone that never registered, e.g. on plain HTTP)
+      // is invisible at the relay.
+      console.error(
+        `omp-remote push: no subscription matched the attention fan-out (device: ${device ?? "any"}, epoch: ${epoch ?? "any"})`,
+      );
+      return;
+    }
+    for (const sub of targets) {
       try {
         const req = await buildPushRequest(sub, this.#keys, now, key, payload);
         const res = await this.#fetch(req.url, {

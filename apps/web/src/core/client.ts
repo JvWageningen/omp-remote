@@ -316,6 +316,9 @@ export class PhoneClient {
   readonly #channels = new Map<string, SealedChannel>();
   /** Machine → the agent epoch this socket already synced from. */
   readonly #synced = new Map<string, string>();
+  /** Machine → the id of the sync this socket last sent, and whether its replay landed. */
+  readonly #lastSync = new Map<string, string>();
+  readonly #syncDone = new Set<string>();
   /** Machine → an away time the user chose while its channel was not ready. */
   readonly #pendingAway = new Map<string, number>();
   readonly #sinks = new Map<string, RouteSink>();
@@ -452,6 +455,15 @@ export class PhoneClient {
         }
         if (f.t === "replayStart")
           this.#noteAcks(machine.machineId, f.controlAcks === true);
+        // A replay answering this socket's sync landed: the machine is
+        // confirmed synced. Until it lands, a second ack re-syncs rather
+        // than trusting a sync frame the socket may have lost.
+        if (
+          f.t === "replayEnd" &&
+          f.syncId !== undefined &&
+          f.syncId === this.#lastSync.get(machine.machineId)
+        )
+          this.#syncDone.add(f.syncId);
         this.#store.applyFrame(machine.machineId, f);
       });
       // Each ack proves the agent live and bound to this channel, under this
@@ -466,9 +478,17 @@ export class PhoneClient {
         // for the machine goes now, sealed to that epoch, ahead of any sync,
         // so the replay answering that sync knows every prompt held for it.
         this.#flushHeld(machine.machineId, channel, peerEpoch);
-        if (this.#synced.get(machine.machineId) === peerEpoch) return;
+        // A second ack for this epoch only re-syncs while the first sync's
+        // replay has not landed: the sync frame itself may have been lost
+        // on a half-open socket, and the store is still stale without one.
+        if (
+          this.#synced.get(machine.machineId) === peerEpoch &&
+          this.#syncDone.has(this.#lastSync.get(machine.machineId) ?? "")
+        )
+          return;
         this.#synced.set(machine.machineId, peerEpoch);
         const id = randomId();
+        this.#lastSync.set(machine.machineId, id);
         this.#store.noteSync(machine.machineId, id);
         channel.sendFrame({ t: "sync", id });
         // A choice made while this machine was out of reach goes now.
@@ -1055,6 +1075,8 @@ export class PhoneClient {
     for (const raw of this.#outbound.drain()) socket.send(raw);
     // A new socket may have missed broadcasts: the next ack syncs again.
     this.#synced.clear();
+    this.#lastSync.clear();
+    this.#syncDone.clear();
     this.#asked.clear();
     for (const machine of this.#machines)
       this.#channels.get(machine.machineId)?.hello();

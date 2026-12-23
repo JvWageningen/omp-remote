@@ -1313,6 +1313,27 @@ test("over a live link a control frame goes at once", async () => {
   expect(h.agent.frames).toEqual([SYNC, steer]);
 });
 
+test("a second ack for the same epoch re-syncs until the first sync's replay lands", async () => {
+  const clock = { now: 0 };
+  const h = await acked(clock);
+  expect(h.agent.frames).toEqual([SYNC]);
+  // Socket gone silent: a held steer asks for a fresh ack on the same epoch.
+  clock.now += 60_000;
+  void h.client.sendControl("m1", steer);
+  h.agent.relay();
+  // The sync frame may have been lost on the half-open socket: the store
+  // has seen no replay, so the second ack pulls another sync.
+  expect(h.agent.frames.filter((f) => f.t === "sync")).toHaveLength(2);
+  // The replay answering the second sync lands: a further ack syncs no more.
+  const lastSync = h.agent.frames.filter((f) => f.t === "sync").at(-1);
+  if (lastSync?.t !== "sync") throw new Error("no sync");
+  h.first.deliver(h.agent.seal({ t: "replayEnd", syncId: lastSync.id }));
+  clock.now += 60_000;
+  void h.client.sendControl("m1", followUp);
+  h.agent.relay();
+  expect(h.agent.frames.filter((f) => f.t === "sync")).toHaveLength(2);
+});
+
 test("a steer sent on a socket gone silent is held, then sent once, after the redial's ack, to the agent epoch it verified", async () => {
   const clock = { now: 0 };
   const h = await acked(clock);
@@ -1354,8 +1375,11 @@ test("frames held on a silent socket the relay still answers go on the agent's a
   // waits behind the one held.
   h.first.deliver(JSON.stringify({ type: "pong" }));
   const queued = h.client.sendControl("m1", followUp);
-  // The hello the hold said draws the agent's ack on this socket: the same
-  // epoch, so no second sync.
+  // The first sync's replay landed, so the hello the hold said draws the
+  // agent's ack on this socket: the same epoch, no second sync.
+  const firstSync = h.agent.frames[0];
+  if (firstSync?.t !== "sync") throw new Error("no sync");
+  h.first.deliver(h.agent.seal({ t: "replayEnd", syncId: firstSync.id }));
   h.agent.relay();
   expect(h.agent.frames).toEqual([SYNC, stop, followUp]);
   expect(await stopped).toBe(true);

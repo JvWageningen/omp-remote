@@ -168,6 +168,25 @@ test("a transport error on one endpoint never breaks the fan-out", async () => {
   expect(store.list()).toHaveLength(2);
 });
 
+test("notifyAll with no subscription matching the device says so instead of silently dropping the fan-out", async () => {
+  const store = await tempStore();
+  await store.add(subA, undefined, "other-device");
+  const { fetch, calls } = recorder();
+  const svc = new PushService({ keys: await makeKeys(), store, fetch });
+  const errors: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    errors.push(args.join(" "));
+  };
+  try {
+    await svc.notifyAll(undefined, undefined, "my-device");
+  } finally {
+    console.error = original;
+  }
+  expect(calls).toHaveLength(0);
+  expect(errors.join("\n")).toContain("no subscription matched");
+});
+
 test("vapidPublicKey exposes the app-server key for the PWA", async () => {
   const store = await tempStore();
   const keys = await makeKeys();
