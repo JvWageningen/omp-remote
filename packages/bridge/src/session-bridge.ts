@@ -523,6 +523,7 @@ export class SessionBridge {
       case "sync":
       case "mediaFetch":
       case "notifyPolicy":
+      case "testNotification":
       case "noticeSeen":
       case "historyRequest":
       case "toolOutputFetch":

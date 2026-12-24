@@ -1022,6 +1022,7 @@ const commands: {
     text: "Check the tests too",
     clientId: "c1",
   },
+  testNotification: { t: "testNotification" },
 };
 
 /** Open an uplink on a fake socket, with the paired phone bound to it. */

@@ -648,6 +648,17 @@ export const NotifyPolicyFrame = z.object({
 });
 
 /**
+ * Phone → agent: the user asked (Settings > Notifications) for a test push.
+ * Like {@link NotifyPolicyFrame}, not a {@link ControlFrame}: it changes
+ * nothing a session does, so needs no fresh user-verification. The uplink's
+ * notifier sends it at once, past the away policy: the user is asking to
+ * see it.
+ */
+export const TestNotificationFrame = z.object({
+  t: z.literal("testNotification"),
+});
+
+/**
  * Agent → devices: the machine's away time, the value its `notifyPolicy`
  * commands last set. The agent owns it (every device paired with the machine
  * shares one value), so it leads every replay and is sent to every device
@@ -1406,6 +1417,7 @@ export const DownlinkFrame = z.discriminatedUnion("t", [
   ResourceAbortFrame,
   MediaFetchFrame,
   NotifyPolicyFrame,
+  TestNotificationFrame,
   NoticeSeenFrame,
   HistoryRequestFrame,
   ToolOutputFetchFrame,

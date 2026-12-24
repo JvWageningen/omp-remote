@@ -315,6 +315,27 @@ async function pairedWorker(opts: WorkerOpts = {}) {
   };
 }
 
+test("a test notice shows plainly, naming no session", async () => {
+  const { push, shown } = await pairedWorker();
+  await push({
+    kind: "test",
+    title: "Test notification",
+    detail: "Push notifications are working.",
+  });
+  expect(shown).toEqual([
+    {
+      title: "Test notification",
+      options: {
+        body: "Push notifications are working.",
+        tag: ATTENTION_TAG,
+        renotify: true,
+        ...ICONS,
+      },
+      closed: false,
+    },
+  ]);
+});
+
 test("an attention notice shows its session's notification: named after it, where it runs and what it waits for", async () => {
   const { push, shown } = await pairedWorker();
   await push({

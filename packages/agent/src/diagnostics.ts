@@ -325,6 +325,11 @@ export type AgentDiagnostic =
       sessionId: string;
       code: "seal-failed" | "too-large";
     }
+  /** The user asked (Settings > Notifications) for a test push, and it was
+   *  sent to every device. */
+  | { event: "notify_test_sent"; devices: readonly string[] }
+  /** The test push could not be sealed; nothing was sent. */
+  | { event: "notify_test_failed"; code: "seal-failed" }
   /** The phone changed how long the user must be away before a push. */
   | { event: "notify_policy_set"; awaySec: number }
   /** The persisted notify policy could not be read (the default applies) or
@@ -667,6 +672,16 @@ export function formatAgentDiagnostic(
         ...base(event.event, "host.notify", level, now),
         sessionId: event.sessionId,
         device: event.device,
+      });
+    case "notify_test_sent":
+      return JSON.stringify({
+        ...base(event.event, "host.notify", level, now),
+        devices: event.devices,
+      });
+    case "notify_test_failed":
+      return JSON.stringify({
+        ...base(event.event, "host.notify", level, now),
+        code: event.code,
       });
     case "notify_push_failed":
       return JSON.stringify({

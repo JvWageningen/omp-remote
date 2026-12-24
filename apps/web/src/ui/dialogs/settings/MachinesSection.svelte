@@ -120,6 +120,15 @@
     );
   }
 
+  /** Ask the machine for a test push, sent at once past its away policy. */
+  function testNotification(machine: MachineEntry): boolean {
+    const sent = ctx.handlers.onTestNotification?.(machine.machineId) ?? false;
+    status = sent
+      ? `Test notification sent from ${machine.label}. If push is on here, it should arrive on this device's paired devices now.`
+      : `No test notification sent: ${machine.label} is not connected to this app.`;
+    return sent;
+  }
+
   /**
    * Sends an offline machine's wake URL (no-cors: the relay answers without CORS
    * headers, and the packet is the point, not the reply), then waits a while for
@@ -218,6 +227,7 @@
         onforget={() => forget(machine)}
         onaway={(choice) => setAway(machine, choice)}
         onwake={() => wake(machine)}
+        ontest={() => testNotification(machine)}
       />
     {/each}
   </ul>

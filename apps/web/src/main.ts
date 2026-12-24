@@ -762,6 +762,8 @@ const handlers: ControlHandlers = {
   onPinSession: pinSession,
   onRenameSession: renameSession,
   onForgetMachine: forgetAndRefresh,
+  onTestNotification: (machineId) =>
+    client?.sendTestNotification(machineId) ?? false,
   pairedMachines: () => {
     const names = machineLabels.names;
     return new Map(

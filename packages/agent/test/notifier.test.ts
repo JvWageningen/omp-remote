@@ -950,6 +950,21 @@ test("with no device to push to nothing is sent, and nothing is owed to a device
   ).toEqual([]);
 });
 
+test("a test notification pushes at once, past the away policy and presence", async () => {
+  const h = harness({ idle: 0, awaySec: 3_600 });
+  h.notifier.command({ t: "testNotification" }, PHONE);
+  expect(await h.notices()).toEqual([
+    {
+      kind: "test",
+      title: "Test notification",
+      detail: "Push notifications are working.",
+    },
+  ]);
+  expect(
+    h.diagnostics.filter((e) => e.event === "notify_test_sent"),
+  ).toHaveLength(1);
+});
+
 test("a device removed from the store is pushed nothing more", async () => {
   const h = harness({ devices: [PHONE, DESK] });
   h.feed(question);

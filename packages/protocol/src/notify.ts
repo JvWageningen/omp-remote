@@ -37,6 +37,13 @@ export const NotifyNotice = z.discriminatedUnion("kind", [
     kind: z.literal("clear"),
     sessionId: z.string().min(1),
   }),
+  /** A push the user asked for from Settings to prove the pipeline works:
+   *  show it, naming no session. */
+  z.object({
+    kind: z.literal("test"),
+    title: z.string().max(NOTICE_TITLE_MAX),
+    detail: z.string().max(NOTICE_DETAIL_MAX),
+  }),
 ]);
 export type NotifyNotice = z.infer<typeof NotifyNotice>;
 

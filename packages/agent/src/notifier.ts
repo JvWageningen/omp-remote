@@ -388,6 +388,11 @@ export class Notifier {
     // Only what the user does by hand: the app sends the rest of its own
     // accord (its policy on connect, `noticeSeen` for a session left open).
     if (isControlFrame(frame)) this.#phoneUsed();
+    if (frame.t === "testNotification") {
+      // Through the delivery chain, so `settled()` covers it.
+      this.#chain = this.#chain.then(() => this.#testNotification());
+      return;
+    }
     if (frame.t === "noticeSeen") {
       this.#seen(frame.sessionId, fromDevice);
       return;
@@ -396,6 +401,29 @@ export class Notifier {
     const track = this.#sessions.get(frame.sessionId);
     if (track !== undefined && track.need?.interactionId === frame.id)
       this.#answer(frame.sessionId, track);
+  }
+
+  /** Push a test notice to every device at once, past the away policy:
+   *  the user asked to see one, so presence and away time do not gate it.
+   *  Nothing is kept: a test names no session and ends with the push. */
+  async #testNotification(): Promise<void> {
+    const notice: NotifyNotice = {
+      kind: "test",
+      title: "Test notification",
+      detail: "Push notifications are working.",
+    };
+    let pushes: NoticePush[] | undefined;
+    try {
+      pushes = await this.#seal(notice, this.#cfg.targets());
+    } catch {
+      this.#diagnostic({ event: "notify_test_failed", code: "seal-failed" });
+      return;
+    }
+    if (pushes !== undefined && pushes.length > 0 && this.#cfg.send(pushes))
+      this.#diagnostic({
+        event: "notify_test_sent",
+        devices: pushes.map((push) => push.device),
+      });
   }
 
   /** The link is up again: send what it could not carry while down. */

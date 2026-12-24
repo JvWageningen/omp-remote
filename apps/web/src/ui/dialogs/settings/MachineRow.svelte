@@ -61,6 +61,8 @@
     onaway(choice: NativeSelectItem): void;
     /** Sends the machine's wake URL over the LAN. */
     onwake(): void;
+    /** Asks this machine for a test push; true when the frame went out. */
+    ontest(): boolean;
   }
 
   let {
@@ -76,6 +78,7 @@
     onforget,
     onaway,
     onwake,
+    ontest,
   }: Props = $props();
 
   const uid = $props.id();
@@ -243,6 +246,14 @@
         Pushes wait until this machine has had no keyboard or mouse input for this long. Machines
         other than Windows always push.
       </p>
+      <div class="buttons">
+        <Button
+          aria-label="Send a test notification from {machine.label}"
+          onclick={() => ontest()}
+        >
+          Send test notification
+        </Button>
+      </div>
     </div>
   {/if}
 </li>

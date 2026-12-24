@@ -505,6 +505,19 @@ async function showPush(
     await closeLeftovers(reg, deps.now());
     return;
   }
+  if (opened.kind === "test") {
+    // The user asked for this push: show it plainly, naming no session.
+    deps.log("push test");
+    await reg.showNotification(opened.title, {
+      body: opened.detail,
+      tag: ATTENTION_TAG,
+      renotify: true,
+      icon: NOTIFICATION_ICON,
+      badge: NOTIFICATION_BADGE,
+    });
+    await closeLeftovers(reg, deps.now());
+    return;
+  }
   const { title, options } = sessionNotification(
     opened,
     await deps.notifyDetail(),

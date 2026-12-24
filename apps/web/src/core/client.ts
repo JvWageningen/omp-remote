@@ -624,6 +624,19 @@ export class PhoneClient {
     } else this.#pendingAway.set(machineId, awaySec);
   }
 
+  /**
+   * Ask a machine for a test push (`testNotification`): now when its channel
+   * is ready on this socket, else dropped — a test sent later than the tap
+   * would prove nothing about the moment asked. The machine pushes at once,
+   * past its away policy.
+   */
+  sendTestNotification(machineId: string): boolean {
+    const channel = this.#channels.get(machineId);
+    if (!channel || !this.channelReady(machineId)) return false;
+    channel.sendFrame({ t: "testNotification" });
+    return true;
+  }
+
   /** The link to the relay now; see {@link RelayState}. */
   get relayState(): RelayState {
     if (this.#connected) return "connected";

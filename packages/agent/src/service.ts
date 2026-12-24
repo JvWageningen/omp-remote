@@ -1278,6 +1278,11 @@ export class AgentService {
           this.#emit({ t: "awayPolicy", awaySec: this.#notifyPolicy.awaySec });
         return;
       }
+      case "testNotification":
+        // The uplink's notifier sends it (see Notifier.command); a session
+        // does nothing with it. Loopback clients have no aggregator link,
+        // so there is nothing to push to from here.
+        return;
       case "noticeSeen":
         // The uplink's notifier reads it. The wait it names was on screen in
         // the app: seen there, it is seen at the desk and on other devices.

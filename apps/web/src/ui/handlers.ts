@@ -265,6 +265,9 @@ export interface ControlHandlers extends TreeHandlers {
    * was removed but reconnecting to the remaining machines failed.
    */
   onForgetMachine?(machineId: string): Promise<boolean>;
+  /** Ask a machine for a test push (`testNotification`); true when the frame
+   *  went out on a ready channel. Undefined where no machine can answer. */
+  onTestNotification?(machineId: string): boolean;
   /**
    * Every machine paired in this browser, online or not, by machineId, with
    * its display name. Settings lists offline ones so they can still be renamed
