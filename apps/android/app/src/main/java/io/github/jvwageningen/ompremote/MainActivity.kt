@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private var serverBase: String? = null
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>?>? = null
     private var pendingPermission: PermissionRequest? = null
+    private var updateManager: UpdateManager? = null
 
     private val prefs by lazy {
         getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -105,6 +106,8 @@ class MainActivity : Activity() {
             serverBase?.let { webView.loadUrl(it) }
         }
 
+        updateManager = UpdateManager(this, BuildConfig.VERSION_NAME)
+        updateManager?.check(manual = false)
         val saved = prefs.getString(KEY_SERVER, null)
         if (saved != null) {
             serverInput.setText(saved)
@@ -131,6 +134,10 @@ class MainActivity : Activity() {
             R.id.action_change_server -> {
                 webView.stopLoading()
                 showOnboarding()
+                true
+            }
+            R.id.action_check_updates -> {
+                updateManager?.check(manual = true)
                 true
             }
             R.id.action_reload -> {
@@ -161,7 +168,21 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == UpdateManager.REQ_INSTALL_PERMISSION) {
+            updateManager?.onInstallPermissionResult(
+                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED,
+            )
+        }
+    }
+
     override fun onDestroy() {
+        updateManager?.unregister()
+        updateManager = null
         webView.destroy()
         super.onDestroy()
     }

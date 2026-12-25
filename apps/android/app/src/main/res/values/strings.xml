@@ -12,4 +12,15 @@
     <string name="action_change_server">Change server…</string>
     <string name="action_reload">Reload</string>
     <string name="action_clear_data">Clear site data…</string>
+    <string name="action_check_updates">Check for updates…</string>
+    <string name="update_available">Update available: %1$s</string>
+    <string name="update_message">OMP Remote %1$s is available. Downloading and installing it replaces this version.</string>
+    <string name="update_download">Download</string>
+    <string name="update_view_release">View release</string>
+    <string name="update_later">Later</string>
+    <string name="update_up_to_date">You are on the latest version.</string>
+    <string name="update_check_failed">Could not check for updates. Try again later.</string>
+    <string name="update_downloading">Downloading OMP Remote %1$s…</string>
+    <string name="update_install_denied">Install permission was denied. Download the APK from the release page instead.</string>
+    <string name="update_download_failed">The downloaded update could not be installed.</string>
 </resources>

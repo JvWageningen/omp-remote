@@ -60,6 +60,33 @@ default; sign with your own keystore before distributing:
 The CI workflow `.github/workflows/android.yml` builds and tests the
 debug APK and uploads it as an artifact.
 
+## Updates
+
+The app checks GitHub Releases (`releases/latest`) automatically at
+most once a day, and manually via the overflow menu's "Check for
+updates…". When a newer release carries a signed `omp-remote.apk`
+asset, the app downloads it and opens the system installer (with the
+user's confirmation, and `REQUEST_INSTALL_PACKAGES` permission);
+releases without an APK asset only offer the release page. A `v*` tag
+triggers the workflow's `release` job, which builds a signed APK and
+publishes it — that job needs the repository secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, and fails rather than
+publishing an unsigned APK. Until a signed release exists, checks
+report "no update" / "up to date" and nothing installs.
+
+## Emulator
+
+`setup-emulator.sh` installs the Android 35 `google_apis;x86_64`
+system image, creates the `omp-remote` AVD, and boots it headlessly.
+It needs KVM for usable speed; without `/dev/kvm` it forces TCG
+software emulation (slow first boot). Then:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell monkey -p io.github.jvwageningen.ompremote -c android.intent.category.LAUNCHER 1
+```
+
 ## Cleartext
 
 The LAN default is plain HTTP, so `usesCleartextTraffic` is enabled, as

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/action_change_server" android:title="@string/action_change_server" />
+    <item android:id="@+id/action_check_updates" android:title="@string/action_check_updates" />
     <item android:id="@+id/action_reload" android:title="@string/action_reload" />
     <item android:id="@+id/action_clear_data" android:title="@string/action_clear_data" />
 </menu>

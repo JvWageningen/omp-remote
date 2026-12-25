@@ -11,8 +11,15 @@ android {
         applicationId = "io.github.jvwageningen.ompremote"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.5.2"
+        // Release CI passes -PompVersion=<tag without v> so versionCode
+        // increases with every release; local builds stay at 0.5.2.
+        val releaseVersion = providers.gradleProperty("ompVersion").orNull
+        versionName = releaseVersion ?: "0.5.2"
+        versionCode = releaseVersion?.let { v ->
+            val parts = v.removePrefix("v").substringBefore('-').split('.')
+                .mapNotNull { it.toIntOrNull() }
+            if (parts.size == 3) parts[0] * 10000 + parts[1] * 100 + parts[2] else 1
+        } ?: 1
     }
 
     buildTypes {
@@ -32,9 +39,13 @@ android {
     }
     buildFeatures {
         viewBinding = false
+        buildConfig = true
     }
 }
 
 dependencies {
+    implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for local unit tests; runtime uses the framework class.
+    testImplementation("org.json:json:20230618")
 }
