@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The LAN default is plain HTTP (omp-remote run prints http://…:8788);
+     cleartext is allowed so that setup works, exactly as in a browser.
+     HTTPS origins are still verified normally; SSL errors are cancelled
+     in MainActivity, never bypassed. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

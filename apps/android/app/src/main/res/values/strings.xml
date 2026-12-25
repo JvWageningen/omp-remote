@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OMP Remote</string>
+    <string name="onboarding_title">Connect to your server</string>
+    <string name="onboarding_hint">Enter the address printed by `omp-remote run` (for example http://192.168.1.20:8788), or paste a pairing link from `omp-remote pair`.</string>
+    <string name="server_hint">http://192.168.1.20:8788</string>
+    <string name="connect">Connect</string>
+    <string name="invalid_server">Enter an http:// or https:// server address.</string>
+    <string name="error_unreachable">Could not reach the server.\n\n%s</string>
+    <string name="retry">Retry</string>
+    <string name="data_cleared">Site data cleared. Enter your server address again.</string>
+    <string name="action_change_server">Change server…</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_clear_data">Clear site data…</string>
+</resources>
