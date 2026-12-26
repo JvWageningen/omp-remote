@@ -22,9 +22,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/setup-android@v3
       - name: Install SDK packages
-        run: sdkmanager --sdk_root="$ANDROID_SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}" "platforms;android-35" "build-tools;35.0.0"
       - name: Test and build debug APK
         working-directory: apps/android
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
@@ -50,9 +49,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/setup-android@v3
       - name: Install SDK packages
-        run: sdkmanager --sdk_root="$ANDROID_SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}" "platforms;android-35" "build-tools;35.0.0"
       - name: Require signing secrets
         run: |
           for secret in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
