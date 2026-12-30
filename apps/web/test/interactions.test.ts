@@ -802,6 +802,23 @@ test("an approval names the tool, its reason and input, and says whether the ter
   );
 });
 
+// A long tool input is the usual way an approval card outgrows a phone:
+// the card must not show it all up front, and must not drop any of it.
+// The input stays behind its collapsed disclosure, in full; the CSS cap
+// (Interaction.svelte) scrolls it in place so the choices stay reachable.
+test("a long approval input stays collapsed and complete, with its choices", () => {
+  const h = mount();
+  const input = { command: "echo ".repeat(200), path: "a.ts" };
+  h.draw([state(true)], [approval(["Approve", "Deny"], undefined, { input })]);
+  const form = card(h, "a1");
+  const details = find<HTMLDetailsElement>(form, ".approval-input-details");
+  expect(details.open).toBe(false);
+  expect(find(form, ".approval-input").textContent).toBe(
+    JSON.stringify(input, null, 2),
+  );
+  expect(form.querySelectorAll(".approval-choice")).toHaveLength(2);
+});
+
 test("while a reply is in flight the card is busy and takes no second send; a refused send keeps the answer", async () => {
   const h = mount();
   const reply = Promise.withResolvers<boolean>();

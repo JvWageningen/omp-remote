@@ -443,8 +443,16 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+  /* A reason can carry a dump too: cap it and scroll it in place, so the
+     full text stays readable without pushing the choices off the phone. */
   .approval-reason {
+    max-height: min(144px, 22dvh);
     margin: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) var(--canvas);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -467,12 +475,31 @@
       color: var(--text);
     }
   }
+  /* Bounded like ToolOutput/Diff: without a cap `overflow: auto` never
+     engages, so a long tool input grows the card without limit and the
+     choices fall below the feed's viewport on a phone. The full input
+     stays, scrolled inside this box; the box, not the card, grows. */
   .approval-input {
+    max-height: min(30dvh, 240px);
     margin: 0;
     padding: var(--space-3);
     overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) var(--canvas);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* The choices are the point of the card: while the card is taller than
+     the feed, keep them pinned to the feed's bottom edge instead of
+     scrolling them out of reach under the card. Inert when the card fits. */
+  .interaction-approval .interaction-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--surface);
+    padding-top: var(--space-3);
   }
   .interaction-status {
     margin: 0;

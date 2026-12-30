@@ -5,6 +5,10 @@ All notable changes to omp-remote are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Approval cards fit a phone.** A long tool input (or reason) grew an approval card without limit — `.approval-input` had `overflow: auto` but no height cap, so it never scrolled in place and the Approve/Deny choices fell below the feed's viewport. The input is now capped at `min(30dvh, 240px)` and the reason at `min(144px, 22dvh)`, both scrolling inside themselves, and the approval choices are pinned to the feed's bottom edge while the card is taller than the feed. The full input is still shown, behind its collapsed disclosure. Deploy: web app only.
+
 ### Added
 
 - **Android app.** `apps/android` is an installable Kotlin/WebView app (`io.github.jvwageningen.ompremote`, minSdk 26) that loads the PWA the aggregator serves, so sign-in, pairing, sessions, approvals and Web Push behave exactly as in a browser and web deploys reach installed phones with no APK update. It adds a saved server address (or pasted pairing link / `omp-remote://pair` deep link), a file chooser for attachments, camera/mic permission, Back handling and a retry screen. Release APKs are unsigned by default; `./gradlew assembleDebug` produces an installable debug APK, and `.github/workflows/android.yml` builds and tests it in CI. Deploy: none (client shell only; no server, agent or web change).
